@@ -1,9 +1,12 @@
-name: Build Standalone Executables
+name: Build and Release
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -14,8 +17,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt pyinstaller
+        run: pip install -r requirements.txt pyinstaller
       - name: Run automated tests
         env:
           QT_QPA_PLATFORM: offscreen
@@ -30,11 +32,11 @@ jobs:
           Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "vgmstream-win64.zip"
           Expand-Archive -Path "vgmstream-win64.zip" -DestinationPath "dist" -Force
           Remove-Item "vgmstream-win64.zip"
-      - name: Upload Windows Artifact
-        uses: actions/upload-artifact@v4
+          Compress-Archive -Path "dist\*" -DestinationPath "Starfield-BA2-Manager-Windows-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
         with:
           name: Starfield-BA2-Manager-Windows-x64
-          path: dist/
+          path: Starfield-BA2-Manager-Windows-x64.zip
 
   build-linux:
     runs-on: ubuntu-latest
@@ -44,8 +46,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt pyinstaller
+        run: pip install -r requirements.txt pyinstaller
       - name: Run automated tests
         env:
           QT_QPA_PLATFORM: offscreen
@@ -59,8 +60,24 @@ jobs:
           tar -xzf vgmstream-linux-cli.tar.gz -C dist/
           rm -f vgmstream-linux-cli.tar.gz
           chmod +x dist/vgmstream-cli || true
-      - name: Upload Linux Artifact
-        uses: actions/upload-artifact@v4
+          tar -czf Starfield-BA2-Manager-Linux-x64.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
         with:
           name: Starfield-BA2-Manager-Linux-x64
-          path: dist/
+          path: Starfield-BA2-Manager-Linux-x64.tar.gz
+
+  publish-release:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Starfield BA2 Manager v1.0.0
+          body: |
+            Standalone builds for Windows (x64) and Linux (x64) with bundled `vgmstream-cli` for `.wem` audio playback.
+          files: |
+            Starfield-BA2-Manager-Windows-x64/Starfield-BA2-Manager-Windows-x64.zip
+            Starfield-BA2-Manager-Linux-x64/Starfield-BA2-Manager-Linux-x64.tar.gz
