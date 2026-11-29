@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.bak
+*.spec
+ba2_gui.cfg
+vgmstream-cli
+vgmstream-cli.exe
+.venv/
+venv/
+build/
+dist/
