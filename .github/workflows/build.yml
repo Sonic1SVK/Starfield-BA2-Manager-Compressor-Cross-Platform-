@@ -23,13 +23,12 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python test_ba2_manager.py
       - name: Build Windows EXE
-        run: call build.bat
+        run: .\build.bat
       - name: Bundle vgmstream-cli for Windows
-        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $release = Invoke-RestMethod -Uri "https://github.com"
-          $asset = $release.assets | Where-Object { $_.name -eq "vgmstream-win64.zip" } | Select-Object -First 1
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "vgmstream-win64.zip"
+          gh release download --repo vgmstream/vgmstream --pattern "vgmstream-win64.zip" -D .
           Expand-Archive -Path "vgmstream-win64.zip" -DestinationPath "dist" -Force
           Remove-Item "vgmstream-win64.zip"
           Compress-Archive -Path "dist\*" -DestinationPath "Starfield-BA2-Manager-Windows-x64.zip" -Force
@@ -56,9 +55,10 @@ jobs:
       - name: Build Linux Binary
         run: chmod +x build.sh && ./build.sh
       - name: Bundle vgmstream-cli for Linux
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          URL=$(curl -s https://github.com | grep "browser_download_url.*vgmstream-linux-cli.tar.gz" | cut -d '"' -f 4 | head -n 1)
-          curl -L "$URL" -o vgmstream-linux-cli.tar.gz
+          gh release download --repo vgmstream/vgmstream --pattern "vgmstream-linux-cli.tar.gz" -D .
           tar -xzf vgmstream-linux-cli.tar.gz -C dist/
           rm -f vgmstream-linux-cli.tar.gz
           chmod +x dist/vgmstream-cli || true
