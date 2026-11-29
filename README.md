@@ -2,7 +2,7 @@
 
 Cross-platform GUI & CLI utility for Starfield `.ba2` archives (`GNRL` and `DX10`, zlib & LZ4), built with Python and **PyQt6**.
 
-![Starfield BA2 Manager Screenshot](screenshot.png)
+![Starfield BA2 Manager Screenshot](GUI.png)
 
 ## Downloads (Standalone v2.0.0)
 Pre-built standalone packages are available on the **[Releases page](../../releases/latest)**:
