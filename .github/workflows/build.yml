@@ -23,7 +23,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python test_ba2_manager.py
       - name: Build Windows EXE
-        run: build.bat
+        run: call build.bat
       - name: Bundle vgmstream-cli for Windows
         shell: pwsh
         run: |
@@ -45,8 +45,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install dependencies
-        run: pip install -r requirements.txt pyinstaller
+      - name: Install system libs & Python dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
+          pip install -r requirements.txt pyinstaller
       - name: Run automated tests
         env:
           QT_QPA_PLATFORM: offscreen
