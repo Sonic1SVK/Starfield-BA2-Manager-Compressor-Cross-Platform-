@@ -15,7 +15,7 @@ from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QFileSystemModel
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QMenu, QTreeView, QTreeWidget, QTreeWidgetItem, QPushButton,
-    QLabel, QLineEdit, QComboBox, QCheckBox, QProgressBar,
+    QLabel, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QCheckBox, QProgressBar,
     QFileDialog, QMessageBox, QSplitter, QGroupBox, QToolBar,
     QAbstractItemView, QHeaderView, QInputDialog,
 )
@@ -143,7 +143,6 @@ class MainWindow(QMainWindow):
         self.act_compress.setChecked(bool(self.cfg.get("compress", False)))
         self.act_use_root = QAction(self, checkable=True, triggered=self._save_config)
         self.act_use_root.setChecked(bool(self.cfg.get("use_root", True)))
-        self.settings_menu.addAction(self.act_compress)
         self.settings_menu.addAction(self.act_use_root)
 
         self.lang_menu = menubar.addMenu("&Language")
@@ -184,6 +183,16 @@ class MainWindow(QMainWindow):
             self.btn_zip, self.btn_play, self.btn_stop,
         ):
             toolbar.addWidget(b)
+        self.comp_level_combo = QComboBox()
+        self.comp_level_combo.addItems(["0: No compression", "1: Fast (lvl 1)", "3: Low (lvl 3)", "6: Standard / CK (lvl 6)", "9: High (lvl 9)"])
+        self.comp_level_combo.setCurrentIndex({0: 0, 1: 1, 3: 2, 6: 3, 9: 4}.get(int(self.cfg["comp_level"][0] if isinstance(self.cfg.get("comp_level"), list) else self.cfg.get("comp_level", 6)), 3))
+        self.comp_level_combo.currentIndexChanged.connect(self._on_comp_level_changed)
+        self.dx10_ver_combo = QComboBox()
+        self.dx10_ver_combo.addItems(["Textures: DX10 v2 (zlib)", "Textures: DX10 v3 (LZ4)"])
+        self.dx10_ver_combo.setEnabled(self.comp_level_combo.currentIndex() > 0)
+        self.dx10_ver_combo.setCurrentIndex(1 if self.cfg.get("dx10_v3", False) else 0)
+        self.dx10_ver_combo.currentIndexChanged.connect(self._save_config)
+        
 
         search_layout = QHBoxLayout()
         self.lbl_search = QLabel()
@@ -198,6 +207,10 @@ class MainWindow(QMainWindow):
         self.search_mode_combo.setCurrentText(self.cfg.get("search_mode", "Text"))
         self.search_mode_combo.currentTextChanged.connect(lambda: self.filter_tree(self.search_input.text()))
         search_layout.addWidget(self.search_mode_combo)
+        self.lbl_comp = QLabel(" Compression: ")
+        search_layout.addWidget(self.lbl_comp)
+        search_layout.addWidget(self.comp_level_combo)
+        search_layout.addWidget(self.dx10_ver_combo)
 
 
 
@@ -214,12 +227,14 @@ class MainWindow(QMainWindow):
         fs_layout = QVBoxLayout(self.fs_group)
         self.fs_model = QFileSystemModel()
         start_dir = self.cfg.get("dir_open") or self.cfg.get("last_archive") or str(Path.home())
-        self.fs_model.setRootPath(start_dir)
+        self.fs_model.setRootPath("/")
         self.fs_model.setFilter(QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot)
 
         self.fs_tree = QTreeView()
         self.fs_tree.setModel(self.fs_model)
-        self.fs_tree.setRootIndex(self.fs_model.index(start_dir))
+        self.fs_tree.setRootIndex(self.fs_model.index("/"))
+        self.fs_tree.scrollTo(self.fs_model.index(start_dir))
+        self.fs_tree.expand(self.fs_model.index(start_dir))
         self.fs_tree.setHeaderHidden(True)
         for col in range(1, self.fs_model.columnCount()):
             self.fs_tree.hideColumn(col)
@@ -312,12 +327,28 @@ class MainWindow(QMainWindow):
         self.also_zip_cb.setText(self.t("also_zip"))
 
         self.lbl_search.setText(self.t("search"))
+        self.lbl_comp.setText(" " + self.t("comp_lbl") + " ")
+        for i, k in enumerate(("comp_0", "comp_1", "comp_3", "comp_6", "comp_9")):
+            self.comp_level_combo.setItemText(i, self.t(k))
         self.archive_tree.setHeaderLabels([
             self.t("col_path"), "Type", self.t("col_size"), self.t("col_packed")
         ])
 
+    def _selected_comp_params(self):
+        lvl = [0, 1, 3, 6, 9][self.comp_level_combo.currentIndex()]
+        return (False, 6) if (not self.act_compress.isChecked() or lvl == 0) else (True, lvl)
+
+    def _on_comp_level_changed(self):
+        lvl = [0, 1, 3, 6, 9][self.comp_level_combo.currentIndex()]
+        self.act_compress.blockSignals(True); self.act_compress.setChecked(lvl > 0); self.act_compress.blockSignals(False)
+        self.dx10_ver_combo.setEnabled(lvl > 0)
+        self._save_config()
+
     def _save_config(self):
+        lvl = [0, 1, 3, 6, 9][self.comp_level_combo.currentIndex()] if self.act_compress.isChecked() else 0
         self.cfg["compress"] = self.act_compress.isChecked()
+        self.cfg["comp_level"] = lvl
+        self.cfg["dx10_v3"] = (self.dx10_ver_combo.currentIndex() == 1)
         self.cfg["use_root"] = self.act_use_root.isChecked()
         self.cfg["search_mode"] = self.search_mode_combo.currentText()
         self.cfg["also_zip"] = self.also_zip_cb.isChecked()
@@ -407,8 +438,8 @@ class MainWindow(QMainWindow):
         self.current_archive = arc
         parent_dir = str(Path(path).parent)
         self.cfg["last_archive"] = parent_dir
-        self.fs_model.setRootPath(parent_dir)
-        self.fs_tree.setRootIndex(self.fs_model.index(parent_dir))
+        self.fs_tree.scrollTo(self.fs_model.index(parent_dir))
+        self.fs_tree.expand(self.fs_model.index(parent_dir))
         self._add_to_recent_files(path)
 
         self.setWindowTitle(f"{self.t('title')} — {Path(path).name} [{arc.type} v{arc.version}]")
@@ -602,31 +633,118 @@ class MainWindow(QMainWindow):
         repacked_tmpl = self.t("repacked")
 
         def job(cb):
-            n = ba2_core.repack_ba2(arc, entries, out_path, compress=compress, progress=cb, path_sep="/" )
+            c_on, c_lvl = self._selected_comp_params(); n = ba2_core.repack_ba2(arc, entries, out_path, compress=c_on, progress=cb, path_sep="\\", comp_level=c_lvl, dx10_v3=(self.dx10_ver_combo.currentIndex() == 1))
             return repacked_tmpl.format(n, out_path)
 
         self._run_async(job)
 
     def create_archive(self, dx10: bool = False):
-        src_dir = QFileDialog.getExistingDirectory(
-            self, self.t("dlg_src"), self.cfg.get("last_src", str(Path.home()))
-        )
-        if not src_dir:
-            return
-        self.cfg["last_src"] = src_dir
-        save_config(self.cfg)
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"{self.t('pack')} ({'DX10' if dx10 else 'GNRL'})")
+        dlg.setMinimumWidth(540)
+        form = QFormLayout(dlg)
 
-        out_path, _ = QFileDialog.getSaveFileName(
-            self, self.t("dlg_save"), self.cfg.get("last_dst", str(Path.home())), "BA2 (*.ba2)"
-        )
+        src_edit = QLineEdit(self.cfg.get("last_src", str(Path.home())))
+        btn_src = QPushButton(self.t("browse"))
+        row_src = QHBoxLayout()
+        row_src.addWidget(src_edit, 1)
+        row_src.addWidget(btn_src)
+
+        default_out = str(Path(self.cfg.get("last_dst", str(Path.home()))) / ("Archive - Textures.ba2" if dx10 else "Archive - Main.ba2"))
+        dst_edit = QLineEdit(default_out)
+        btn_dst = QPushButton(self.t("browse"))
+        row_dst = QHBoxLayout()
+        row_dst.addWidget(dst_edit, 1)
+        row_dst.addWidget(btn_dst)
+
+        chk_root = QCheckBox(self.t("use_root"))
+        chk_root.setChecked(self.act_use_root.isChecked())
+
+        lbl_preview = QLabel("")
+        lbl_preview.setStyleSheet("color: #888; font-style: italic;")
+
+        def update_preview():
+            s = src_edit.text().strip()
+            ex = ba2_core.example_path(s, use_root=chk_root.isChecked()) if s and os.path.isdir(s) else None
+            lbl_preview.setText(f"Archive path example: {ex}" if ex else "Select a valid source folder...")
+
+        def pick_src():
+            d = QFileDialog.getExistingDirectory(dlg, self.t("dlg_src"), src_edit.text() or str(Path.home()))
+            if d:
+                src_edit.setText(d)
+                folder_name = Path(d).name or "Archive"
+                suffix = " - Textures.ba2" if dx10 else " - Main.ba2"
+                dst_dir = str(Path(dst_edit.text()).parent) if dst_edit.text() else self.cfg.get("last_dst", str(Path.home()))
+                dst_edit.setText(str(Path(dst_dir) / (folder_name + suffix)))
+                update_preview()
+
+        def pick_dst():
+            f, _ = QFileDialog.getSaveFileName(dlg, self.t("dlg_save"), dst_edit.text() or str(Path.home()), "BA2 (*.ba2)")
+            if f:
+                if not f.lower().endswith(".ba2"):
+                    f += ".ba2"
+                dst_edit.setText(f)
+
+        btn_src.clicked.connect(pick_src)
+        btn_dst.clicked.connect(pick_dst)
+        src_edit.textChanged.connect(update_preview)
+        chk_root.toggled.connect(update_preview)
+        update_preview()
+
+        form.addRow(self.t("src"), row_src)
+        form.addRow(self.t("dst"), row_dst)
+        form.addRow("", chk_root)
+        form.addRow("", lbl_preview)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        form.addRow(buttons)
+
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        src_dir = src_edit.text().strip()
+        out_path = dst_edit.text().strip()
+        if not src_dir or not os.path.isdir(src_dir):
+            QMessageBox.warning(self, self.t("warning"), self.t("bad_src"))
+            return
         if not out_path:
+            QMessageBox.warning(self, self.t("warning"), self.t("bad_dst"))
             return
+        if not out_path.lower().endswith(".ba2"):
+            out_path += ".ba2"
+
+        use_root = chk_root.isChecked()
+        self.act_use_root.setChecked(use_root)
+        self.cfg["last_src"] = src_dir
         self.cfg["last_dst"] = str(Path(out_path).parent)
+        self.cfg["use_root"] = use_root
         save_config(self.cfg)
 
-        use_root = self.act_use_root.isChecked()
-        compress = self.act_compress.isChecked()
-        sep = "\\" 
+        if dx10:
+            try:
+                tmp_files = ba2_core.collect_files(src_dir, use_root=use_root)
+                warns = ba2_core.inspect_dx10_warnings(tmp_files)
+            except ba2_core.BA2Error as e:
+                QMessageBox.warning(self, self.t("warning"), str(e))
+                return
+            if warns:
+                msg = (
+                    "Oficiálne tieto súbory alebo DDS formáty nie sú štandardne podporované v DX10 archíve:\n\n"
+                    + "\n".join(warns[:6])
+                    + "\n\nChcete napriek tomu pokračovať v balení?"
+                )
+                ans = QMessageBox.question(
+                    self, self.t("warning"), msg,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No
+                )
+                if ans != QMessageBox.StandardButton.Yes:
+                    return
+
+        c_on, c_lvl = self._selected_comp_params()
+        dx10_v3 = (self.dx10_ver_combo.currentIndex() == 1)
         created_tmpl = self.t("created")
 
         def job(cb):
@@ -634,9 +752,15 @@ class MainWindow(QMainWindow):
             if not files:
                 raise ba2_core.BA2Error("No files found in selected folder.")
             if dx10:
-                ba2_core.create_ba2_dx10(files, out_path, compress=compress, progress=cb, path_sep="/" )
+                ba2_core.create_ba2_dx10(
+                    files, out_path, compress=c_on, progress=cb,
+                    path_sep="\\", comp_level=c_lvl, dx10_v3=dx10_v3
+                )
             else:
-                ba2_core.create_ba2(files, out_path, compress=compress, progress=cb, path_sep="/" )
+                ba2_core.create_ba2(
+                    files, out_path, compress=c_on, progress=cb,
+                    path_sep="\\", comp_level=c_lvl
+                )
             return created_tmpl.format(out_path)
 
         self._run_async(job)
@@ -675,6 +799,8 @@ def main():
     app.setStyle("Fusion")
     window = MainWindow()
     window.show()
+    if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):
+        window.open_archive_from_path(sys.argv[1])
     sys.exit(app.exec())
 
 

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.Sonic1SVK.StarfieldBA2Manager</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Starfield BA2 Manager</name>
+  <summary>Extract, inspect, repack and create Starfield BA2 archives</summary>
+  <description>
+    <p>
+      Lightweight cross-platform BA2 archive manager and compressor for Bethesda Starfield
+      (GNRL and DX10 v2/v3, zlib &amp; LZ4), built with Python and PyQt6.
+    </p>
+    <ul>
+      <li>Browse, search (Text, Wildcard, Regex) and extract BA2 v1–v3 archives</li>
+      <li>Create GNRL and DX10 texture archives with configurable compression levels (0–9)</li>
+      <li>Automatic protection for uncompressed .wem/.wav audio files</li>
+      <li>Built-in audio preview for .wem, .wav, .ogg, .mp3 and .flac files</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.sonic1svk.StarfieldBA2Manager.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Starfield BA2 Manager main window</caption>
+      <image>https://github.com/raw/main/GUI.png</image>
+    </screenshot>
+  </screenshots>
+  <url type="homepage">https://github.com</url>
+  <url type="bugtracker">https://github.com/issues</url>
+  <releases>
+    <release version="2.1.0" date="2026-11-30">
+      <description>
+        <p>Added compression levels (0–9), DX10 v2/v3 selector, automatic uncompressed .wem protection, and KDE desktop/MIME integration.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1" />
+</component>

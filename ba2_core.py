@@ -124,8 +124,12 @@ def _dds_meta(data: bytes, label: str = ""):
             raise BA2Error(f"Nepodporovaný DDS formát {fourcc!r}: {label}")
     elif pf_flags & 0x40 and bitcount == 32 and rmask in (0xFF, 0xFF0000):
         dxgi = 28 if rmask == 0xFF else 87
+    elif bitcount == 8 and (pf_flags & (0x20000 | 0x40 | 0x2)):
+        dxgi = 65 if (pf_flags & 0x2) and not (pf_flags & (0x20000 | 0x40)) else 61
+    elif bitcount == 16 and (pf_flags & (0x20000 | 0x40)):
+        dxgi = 49
     else:
-        raise BA2Error(f"Nepodporovaný DDS formát: {label}")
+        raise BA2Error(f"Nepodporovaný DDS formát (flags={hex(pf_flags)}, bpp={bitcount}, rmask={hex(rmask)}): {label}")
     if not (0 < width < 65536 and 0 < height < 65536):
         raise BA2Error(f"Neplatné rozmery textúry: {label}")
     mips = max(1, mips) if flags & 0x20000 else 1
@@ -409,29 +413,37 @@ def have_lz4() -> bool:
     return lz4_block is not None
 
 
-def _method(compress: bool, kind: str):
-    """GNRL -> zlib (v2, ako Archive2); DX10 -> LZ4 ak je modul 'lz4', inak zlib."""
+_UNCOMPRESSED_EXTS = {".wem", ".wav", ".ogg", ".xwm", ".lip", ".fuz"}
+
+def _is_uncompressed_file(name: str) -> bool:
+    return os.path.splitext(name.lower())[1] in _UNCOMPRESSED_EXTS
+
+def _method(compress: bool, kind: str, dx10_v3: bool = False):
     if not compress:
         return None
     if kind == "GNRL":
         return "zlib"
-    return "lz4" if lz4_block is not None else "zlib"
+    if dx10_v3:
+        if lz4_block is None:
+            raise BA2Error("DX10 v3 (LZ4) vyžaduje Python modul 'lz4'.")
+        return "lz4"
+    return "zlib"
 
-
-def _pack(data: bytes, method):
-    """(dáta, packed_size, size); packed_size 0 = uložené bez kompresie."""
+def _pack(data: bytes, method, level: int = 6):
     size = len(data)
     if size >= 0xFFFFFFFF:
         raise BA2Error("Súbor je príliš veľký pre BA2 (>4 GiB).")
+    lvl = max(1, min(9, int(level)))
     if method and size:
         if method == "zlib":
-            z = zlib.compress(data, 6)              # level 6 = presne ako Archive2
+            z = zlib.compress(data, lvl)
+        elif lvl <= 3:
+            z = lz4_block.compress(data, mode="default", store_size=False)
         else:
-            z = lz4_block.compress(data, mode="high_compression", compression=9, store_size=False)
+            z = lz4_block.compress(data, mode="high_compression", compression=lvl, store_size=False)
         if len(z) < size:
             return z, len(z), size
     return data, 0, size
-
 
 def _guarded(out_path, fn):
     try:
@@ -450,48 +462,39 @@ def _name_table(out, names, sep=PATH_SEP):
         out.write(struct.pack("<H", len(nb)) + nb)
 
 
-def _write_gnrl(out_path, items, total, compress, progress, path_sep=PATH_SEP):
-    """GNRL BA2 verzie 2 (voliteľne zlib)."""
+def _write_gnrl(out_path, items, total, compress, progress, path_sep=PATH_SEP, comp_level: int = 6):
     if total == 0:
         raise BA2Error("Žiadne súbory na zabalenie.")
-
     _check_sep(path_sep)
     method = _method(compress, "GNRL")
-
     def run():
         records = []
         with open(out_path, "wb") as out:
             out.write(b"\0" * (32 + 36 * total))
             for n, (name, data) in enumerate(items, 1):
                 stored, h, ext, dh = _name_fields(name)
-                data, packed, size = _pack(data, method)
-                offset = out.tell()
+                fm = None if _is_uncompressed_file(stored) else method
+                data, packed, size = _pack(data, fm, comp_level)
+                off = out.tell()
                 out.write(data)
-                records.append((h, ext, dh, offset, packed, size, stored))
-                if progress:
-                    progress(n, total)
+                records.append((h, ext, dh, off, packed, size, stored))
+                if progress: progress(n, total)
             name_offset = out.tell()
             _name_table(out, [r[6] for r in records], path_sep)
             out.seek(0)
-            out.write(b"BTDX" + struct.pack("<I", 2) + b"GNRL"
-                      + struct.pack("<IQQ", len(records), name_offset, 1))
+            out.write(b"BTDX" + struct.pack("<I", 2) + b"GNRL" + struct.pack("<IQQ", len(records), name_offset, 1))
             for h, ext, dh, off, packed, size, _ in records:
-                out.write(struct.pack("<I4sIIQIII", h, ext, dh, 0x00100100,
-                                      off, packed, size, 0xBAADF00D))
+                out.write(struct.pack("<I4sIIQIII", h, ext, dh, 0x00100100, off, packed, size, 0xBAADF00D))
         return len(records)
     return _guarded(out_path, run)
 
-
-def _write_dx10(out_path, items, nchunks, compress, progress, path_sep=PATH_SEP):
-    """DX10 BA2 verzie 3 (ako Archive2 pre textúry); chunky voliteľne LZ4 (alebo zlib)."""
+def _write_dx10(out_path, items, nchunks, compress, progress, path_sep=PATH_SEP, comp_level: int = 6, dx10_v3: bool = False):
     total = len(nchunks)
     if total == 0:
         raise BA2Error("Žiadne súbory na zabalenie.")
     _check_sep(path_sep)
-    head = 36
-    method = _method(compress, "DX10")
-    comp_field = 0 if method == "zlib" else 3          # 0 = zlib, 3 = LZ4
-
+    head = 36 if dx10_v3 else 32
+    method = _method(compress, "DX10", dx10_v3=dx10_v3)
     def run():
         records = []
         with open(out_path, "wb") as out:
@@ -500,85 +503,78 @@ def _write_dx10(out_path, items, nchunks, compress, progress, path_sep=PATH_SEP)
                 stored, h, _ext, dh = _name_fields(name)
                 outc = []
                 for start, end, data in chunks:
-                    data, packed, size = _pack(data, method)
+                    data, packed, size = _pack(data, method, comp_level)
                     outc.append((out.tell(), packed, size, start, end))
                     out.write(data)
                 records.append((h, dh, meta, outc, stored))
-                if progress:
-                    progress(n, total)
+                if progress: progress(n, total)
             name_offset = out.tell()
             _name_table(out, [r[4] for r in records], path_sep)
             out.seek(0)
-            out.write(b"BTDX" + struct.pack("<I", 3) + b"DX10"
-                      + struct.pack("<IQQI", len(records), name_offset, 1, comp_field))
+            if dx10_v3:
+                out.write(b"BTDX" + struct.pack("<I", 3) + b"DX10" + struct.pack("<IQQI", len(records), name_offset, 1, 3))
+            else:
+                out.write(b"BTDX" + struct.pack("<I", 2) + b"DX10" + struct.pack("<IQQ", len(records), name_offset, 1))
             for h, dh, m, outc, _ in records:
                 out.write(struct.pack("<I4sI", h, b"dds\0", dh))
-                out.write(struct.pack("<BBHHHBBH", 0, len(outc), 24, m["height"], m["width"],
-                                      m["mips"], m["dxgi"], m["tile"]))
+                out.write(struct.pack("<BBHHHBBH", 0, len(outc), 24, m["height"], m["width"], m["mips"], m["dxgi"], m["tile"]))
                 for off, packed, size, s, e in outc:
                     out.write(struct.pack("<QIIHHI", off, packed, size, s, e, 0xBAADF00D))
         return len(records)
     return _guarded(out_path, run)
 
-
-def create_ba2(files, out_path: str, compress: bool = False, progress: Progress = None,
-               path_sep: str = PATH_SEP) -> int:
-    """GNRL BA2 (v2). files = [(absolútna_cesta, relatívna_cesta), ...]"""
+def create_ba2(files, out_path: str, compress: bool = False, progress: Progress = None, path_sep: str = PATH_SEP, comp_level: int = 6) -> int:
+    non_dds = [(a, r) for a, r in files if not r.lower().endswith(".dds")]
+    if not non_dds:
+        raise BA2Error("Priečinok obsahuje iba .dds textúry — použite Create BA2 (DX10).")
     def items():
-        for abs_path, rel in files:
+        for abs_path, rel in non_dds:
+            with open(abs_path, "rb") as sf: yield rel, sf.read()
+    return _write_gnrl(out_path, items(), len(non_dds), compress, progress, path_sep, comp_level)
+
+def inspect_dx10_warnings(files) -> list:
+    """Vráti zoznam varovaní (non-DDS súbory alebo neoficiálne 8/16-bit DDS formáty)."""
+    warns = []
+    non_dds = [r for _, r in files if not r.lower().endswith(".dds")]
+    if non_dds:
+        warns.append(f"• {len(non_dds)} súborov nie je .dds (budú preskočené): {', '.join(non_dds[:3])}{'...' if len(non_dds) > 3 else ''}")
+    for abs_path, rel in files:
+        if rel.lower().endswith(".dds"):
             with open(abs_path, "rb") as sf:
-                yield rel, sf.read()
-    return _write_gnrl(out_path, items(), len(files), compress, progress, path_sep)
+                meta, _ = _dds_meta(sf.read(148), rel)
+            if meta["dxgi"] in (49, 61, 65):
+                warns.append(f"• Neštandardný uncompressed DDS formát (DXGI {meta['dxgi']}): {rel}")
+    return warns
 
-
-def create_ba2_dx10(files, out_path: str, compress: bool = False, progress: Progress = None,
-                    path_sep: str = PATH_SEP) -> int:
-    """Textúrový DX10 BA2 (v3) z .dds súborov; chunky sa delia ako pri Archive2."""
-    plans = []
-    for abs_path, rel in files:                      # rýchly prechod: len hlavičky
-        with open(abs_path, "rb") as sf:
-            meta, _off = _dds_meta(sf.read(148), rel)
-        plans.append(len(chunk_plan(meta)))
-
+def create_ba2_dx10(files, out_path: str, compress: bool = False, progress: Progress = None, path_sep: str = PATH_SEP, comp_level: int = 6, dx10_v3: bool = False) -> int:
+    dds_files = [(a, r) for a, r in files if r.lower().endswith(".dds")]
+    if not dds_files:
+        raise BA2Error("V priečinku sa nenašli žiadne .dds textúry.")
+    plans = [len(chunk_plan(_dds_meta(open(a, 'rb').read(148), r)[0])) for a, r in dds_files]
     def items():
-        for abs_path, rel in files:
-            with open(abs_path, "rb") as sf:
-                meta, body = parse_dds(sf.read(), rel)
+        for abs_path, rel in dds_files:
+            with open(abs_path, "rb") as sf: meta, body = parse_dds(sf.read(), rel)
             chunks, pos = [], 0
             for s, e, size in chunk_plan(meta):
-                chunks.append((s, e, body[pos:pos + size]))
-                pos += size
+                chunks.append((s, e, body[pos:pos + size])); pos += size
             yield rel, meta, chunks
-    return _write_dx10(out_path, items(), plans, compress, progress, path_sep)
+    return _write_dx10(out_path, items(), plans, compress, progress, path_sep, comp_level, dx10_v3)
 
-
-def repack_ba2(archive: "BA2Archive", entries, out_path: str, compress: bool = False,
-               progress: Progress = None, path_sep: str = PATH_SEP) -> int:
-    """Prebalí záznamy otvoreného archívu (GNRL aj DX10) do nového BA2 (s kompresiou alebo bez)."""
+def repack_ba2(archive: "BA2Archive", entries, out_path: str, compress: bool = False, progress: Progress = None, path_sep: str = PATH_SEP, comp_level: int = 6, dx10_v3: bool = False) -> int:
     if os.path.realpath(out_path) == os.path.realpath(archive.path):
         raise BA2Error("Výstupný súbor sa musí líšiť od otvoreného archívu.")
     entries = list(entries)
-
     if archive.type == "GNRL":
         def items():
             with open(archive.path, "rb") as f:
-                for e in entries:
-                    yield e.name, archive.read_entry(f, e)
-        return _write_gnrl(out_path, items(), len(entries), compress, progress, path_sep)
-
+                for e in entries: yield e.name, archive.read_entry(f, e)
+        return _write_gnrl(out_path, items(), len(entries), compress, progress, path_sep, comp_level)
     def items_dx():
         with open(archive.path, "rb") as f:
             for e in entries:
-                chunks = []
-                for off, packed, size, s, en in e.chunks:
-                    f.seek(off)
-                    chunks.append((s, en, archive._decompress(f.read(packed or size), packed, size)))
-                meta = {"width": e.width, "height": e.height, "mips": e.mips,
-                        "dxgi": e.dxgi, "tile": e.tile}
-                yield e.name, meta, chunks
-    return _write_dx10(out_path, items_dx(), [len(e.chunks) for e in entries], compress, progress,
-                       path_sep)
-
+                chunks = [(s, en, archive._decompress(f.seek(off) or f.read(packed or size), packed, size)) for off, packed, size, s, en in e.chunks]
+                yield e.name, {"width": e.width, "height": e.height, "mips": e.mips, "dxgi": e.dxgi, "tile": e.tile}, chunks
+    return _write_dx10(out_path, items_dx(), [len(e.chunks) for e in entries], compress, progress, path_sep, comp_level, dx10_v3)
 
 # ---------------------------------------------------------------- ZIP
 def _zip_name(name: str, sep: str = PATH_SEP) -> str:

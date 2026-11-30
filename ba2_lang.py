@@ -506,3 +506,12 @@ def from_locale(loc: str) -> str:
         if loc.startswith(name):
             return code
     return "en"
+# --- Compression & DX10 version translations ---
+_EXTRA_LANG = {
+    "en": {"comp_lbl": "Compression:", "comp_0": "0: No compression", "comp_1": "1: Fast (lvl 1)", "comp_3": "3: Low (lvl 3)", "comp_6": "6: Standard / CK (lvl 6)", "comp_9": "9: High (lvl 9)"},
+    "sk": {"comp_lbl": "Kompresia:", "comp_0": "0: Bez kompresie", "comp_1": "1: Rýchla (lvl 1)", "comp_3": "3: Nízka (lvl 3)", "comp_6": "6: Štandardná / CK (lvl 6)", "comp_9": "9: Vysoká (lvl 9)"},
+    "cs": {"comp_lbl": "Komprese:", "comp_0": "0: Bez komprese", "comp_1": "1: Rychlá (lvl 1)", "comp_3": "3: Nízká (lvl 3)", "comp_6": "6: Standardní / CK (lvl 6)", "comp_9": "9: Vysoká (lvl 9)"},
+}
+for _lc, _mp in _EXTRA_LANG.items():
+    if _lc in TRANSLATIONS:
+        TRANSLATIONS[_lc].update(_mp)
