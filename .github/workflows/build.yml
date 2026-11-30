@@ -54,6 +54,13 @@ jobs:
         run: python3 test_ba2_manager.py
       - name: Build Linux Binary
         run: chmod +x build.sh && ./build.sh
+      - name: Bundle vgmstream-cli for Linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo vgmstream/vgmstream --pattern "vgmstream-linux.zip" -D /tmp
+          unzip -o /tmp/vgmstream-linux.zip vgmstream-cli -d dist/
+          chmod +x dist/vgmstream-cli
       - name: Package Linux Binary
         run: tar -czf Starfield-BA2-Manager-Linux-x64.tar.gz -C dist .
       - uses: actions/upload-artifact@v4
