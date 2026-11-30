@@ -1,6 +1,6 @@
 app-id: io.github.Sonic1SVK.StarfieldBA2Manager
 runtime: org.kde.Platform
-runtime-version: '6.8'
+runtime-version: '6.11'
 sdk: org.kde.Sdk
 command: starfield-ba2-manager
 finish-args:
@@ -14,6 +14,16 @@ finish-args:
 modules:
   - python-deps.json
 
+  - name: vgmstream-cli
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 vgmstream-cli ${FLATPAK_DEST}/bin/vgmstream-cli
+      - mkdir -p ${FLATPAK_DEST}/lib && cp -a *.so* ${FLATPAK_DEST}/lib/ 2>/dev/null || true
+    sources:
+      - type: archive
+        url: https://github.com/vgmstream/vgmstream/releases/download/r2168/vgmstream-linux.zip
+        sha256: 2dfdfddda68e0e36e62f20dc050a4e45f4bc3318c7efeadf8a063df646d57c84
+
   - name: starfield-ba2-manager
     buildsystem: simple
     build-commands:
@@ -26,4 +36,4 @@ modules:
     sources:
       - type: git
         url: https://github.com/Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-.git
-        commit: 53b603e8ee2af429b9ca6114b79730f99745a7a7
+        commit: 9b11a4ad89975d3cb53d24f8fffe0a39c3b47be0
