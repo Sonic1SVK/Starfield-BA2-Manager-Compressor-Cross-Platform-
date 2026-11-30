@@ -17,7 +17,7 @@
       <li>Built-in audio preview for .wem, .wav, .ogg, .mp3 and .flac files</li>
     </ul>
   </description>
-  <launchable type="desktop-id">io.github.sonic1svk.StarfieldBA2Manager.desktop</launchable>
+  <launchable type="desktop-id">io.github.Sonic1SVK.StarfieldBA2Manager.desktop</launchable>
   <screenshots>
     <screenshot type="default">
       <caption>Starfield BA2 Manager main window</caption>
@@ -29,7 +29,7 @@
   <releases>
     <release version="2.1.0" date="2026-11-30">
       <description>
-        <p>Added compression levels (0–9), DX10 v2/v3 selector, automatic uncompressed .wem protection, and KDE desktop/MIME integration.</p>
+        <p>Added compression levels (0–9), DX10 v2/v3 selector, automatic uncompressed .wem protection, and KDE/Discover integration.</p>
       </description>
     </release>
   </releases>

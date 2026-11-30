@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Starfield BA2 Manager
+GenericName=BA2 Archive Manager
+Comment=Extract, inspect, repack and create Starfield BA2 archives
+Exec=starfield-ba2-manager %f
+Icon=io.github.Sonic1SVK.StarfieldBA2Manager
+Categories=Utility;Qt;
+MimeType=application/x-bethesda-ba2;
+Terminal=false
+StartupNotify=true
