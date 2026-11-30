@@ -12,20 +12,12 @@ finish-args:
   - --filesystem=host
 
 modules:
-  - name: python-deps
-    buildsystem: simple
-    build-commands:
-      - pip3 install --verbose --exists-action=i --no-index --find-links="file://${PWD}" --prefix=${FLATPAK_DEST} PyQt6 lz4
-    sources:
-      - type: file
-        url: https://pythonhosted.org
-        sha256: SKIP_FILL_VIA_FLATPAK_PIP_GENERATOR
+  - python-deps.json
 
   - name: starfield-ba2-manager
     buildsystem: simple
     build-commands:
-      - install -Dm755 ba2_gui.py ${FLATPAK_DEST}/bin/starfield-ba2-manager
-      - sed -i '1i #!/usr/bin/env python3' ${FLATPAK_DEST}/bin/starfield-ba2-manager
+      - mkdir -p ${FLATPAK_DEST}/bin && printf '#!/usr/bin/env python3\n' > ${FLATPAK_DEST}/bin/starfield-ba2-manager && cat ba2_gui.py >> ${FLATPAK_DEST}/bin/starfield-ba2-manager && chmod 755 ${FLATPAK_DEST}/bin/starfield-ba2-manager
       - install -Dm644 ba2_core.py ba2_audio.py ba2_lang.py ${FLATPAK_DEST}/bin/
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager.desktop ${FLATPAK_DEST}/share/applications/io.github.Sonic1SVK.StarfieldBA2Manager.desktop
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.Sonic1SVK.StarfieldBA2Manager.metainfo.xml
@@ -33,5 +25,5 @@ modules:
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/io.github.Sonic1SVK.StarfieldBA2Manager.png
     sources:
       - type: git
-        url: https://github.com.git
-        commit: 191b5f310509f342e10e5656d5e22cac81203833
+        url: https://github.com/Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-.git
+        commit: 53b603e8ee2af429b9ca6114b79730f99745a7a7

@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<mime-info xmlns="http://freedesktop.org">
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-bethesda-ba2">
     <comment>Bethesda Starfield BA2 Archive</comment>
     <glob pattern="*.ba2"/>
     <glob pattern="*.BA2"/>
-    <magic priority="60">
-      <match type="string" value="BTDX" offset="0"/>
-    </magic>
   </mime-type>
 </mime-info>
