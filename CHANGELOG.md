@@ -2,12 +2,8 @@
 
 All notable changes to **Starfield BA2 Manager** will be documented in this file.
 
-## - 2026-11-29
+## - 2026-11-30
 
 ### Added
-- **PyQt6 Graphical Interface (`ba2_gui.py`):** Full native desktop UI with asynchronous background workers (`QThread`) for non-blocking extraction, repacking, archive creation, and ZIP packaging.
-- **BA2 Core Engine (`ba2_core.py`):** Support for `BTDX` v1, v2, and v3 archives (`GNRL` general files and `DX10` DDS texture chunks) with uncompressed, zlib, and LZ4 decompression/compression.
-- **Wwise `.wem` Audio Preview (`ba2_audio.py`):** Direct in-archive audio playback via `vgmstream-cli` (with `ffmpeg` fallback) and native OS audio backends (`ffplay`, `paplay`, `pw-play`, `aplay`, `afplay`, `winsound`).
-- **Integrated File Browser Context Menu:** Create directories, rename, cut, copy, and paste files directly within the built-in file tree.
-- **Multi-Language Support (`ba2_lang.py`):** Instant switching between 15 languages with automatic system locale detection.
-- **Automated Test Suite (`test_ba2_manager.py`):** End-to-end verification covering SHA-256 extraction integrity, GNRL/DX10 archive creation, path separator enforcement, `.wem` decoding, and headless GUI checks.
+- **Configurable Compression Levels (0–9), DX10 Format Version Selector (v2 / v3), Automatic Audio Protection (`.wem` / `.wav`), Bundled `vgmstream-cli` on Linux & Windows, and Native Linux Desktop Packages & KDE Integration.**
+*(Kompletný zoznam zmien verzie 2.1.0 a 1.0.0 nájdete priamo v [CHANGELOG.md na GitHube](https://github.com/Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-/blob/main/CHANGELOG.md)).*
