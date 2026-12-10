@@ -25,6 +25,7 @@ jobs:
       - name: Run automated GUI tests
         env:
           QT_QPA_PLATFORM: offscreen
+          PYTHONIOENCODING: utf-8
         run: python -u test_gui_auto.py
       - name: Build Windows EXE
         run: .\build.bat
@@ -59,6 +60,7 @@ jobs:
       - name: Run automated GUI tests
         env:
           QT_QPA_PLATFORM: offscreen
+          PYTHONIOENCODING: utf-8
         run: python3 -u test_gui_auto.py
       - name: Build Linux Binary
         run: chmod +x build.sh && ./build.sh
