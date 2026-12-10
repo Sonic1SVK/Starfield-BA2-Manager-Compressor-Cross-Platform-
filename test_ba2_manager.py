@@ -47,7 +47,11 @@ class TestBA2Manager(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp(prefix="ba2_full_suite_")
 
         # Nájdeme reálne Constellation archívy (GNRL aj DX10)
-        all_ba2 = sorted(glob.glob(os.path.expanduser("~/Stažené/**/*.ba2"), recursive=True))
+        repo_archives = glob.glob(str(Path(__file__).resolve().parent / "*.ba2"))
+        downloaded_archives = glob.glob(
+            os.path.expanduser("~/Stažené/**/*.ba2"), recursive=True
+        )
+        all_ba2 = sorted(set(repo_archives + downloaded_archives))
         cls.gnrl_path = None
         cls.dx10_path = None
         for p in all_ba2:
@@ -159,11 +163,39 @@ class TestBA2Manager(unittest.TestCase):
         self.assertEqual(ba2_core.create_ba2_dx10(files, new_dx10, compress=True, path_sep="\\"), len(sub))
         for n in read_raw_ba2_names(new_dx10):
             self.assertNotIn("/", n)
-
         arc_new = ba2_core.BA2Archive(new_dx10)
         arc_new.parse()
-        diff = ba2_core.compare_archives(arc_new, arc_new)
-        self.assertEqual(diff["same"], len(sub))
+        self.assertEqual([e.name for e in arc_new.entries], [e.name for e in sub])
+        with open(arc.path, "rb") as source, open(new_dx10, "rb") as result:
+            for source_entry, result_entry in zip(sub, arc_new.entries):
+                self.assertEqual(
+                    arc_new.read_entry(result, result_entry),
+                    arc.read_entry(source, source_entry),
+                    source_entry.name,
+                )
+
+    def test_repo_dx10_repack_preserves_v3_and_dds_payloads(self):
+        if not self.dx10_path:
+            self.skipTest("DX10 BA2 fixture sa nenašiel")
+
+        original = ba2_core.BA2Archive(self.dx10_path)
+        original.parse()
+        output_path = os.path.join(self.tmp, "repo_dx10_repacked.ba2")
+        ba2_core.repack_ba2(
+            original, original.entries, output_path, compress=True, comp_level=6,
+            dx10_v3=(original.version == 3),
+        )
+        repacked = ba2_core.BA2Archive(output_path)
+        repacked.parse()
+        self.assertEqual((repacked.type, repacked.version), (original.type, original.version))
+        self.assertEqual([e.name for e in repacked.entries], [e.name for e in original.entries])
+        with open(original.path, "rb") as source, open(output_path, "rb") as result:
+            for source_entry, result_entry in zip(original.entries, repacked.entries):
+                self.assertEqual(
+                    repacked.read_entry(result, result_entry),
+                    original.read_entry(source, source_entry),
+                    source_entry.name,
+                )
 
     def test_create_gnrl_includes_dds_and_skips_ba2_and_output(self):
         with tempfile.TemporaryDirectory(dir=self.tmp) as src:
@@ -287,6 +319,26 @@ class TestBA2Manager(unittest.TestCase):
                     original.read_entry(source, original.entries[0]),
                 )
 
+    def test_opening_dx10_archive_selects_its_version(self):
+        with tempfile.TemporaryDirectory(dir=self.tmp) as src:
+            dds_path = os.path.join(src, "texture.dds")
+            with open(dds_path, "wb") as f:
+                f.write(ba2_core.build_dds_header(4, 4, 1, 71, False) + (b"\x55" * 8))
+            files = ba2_core.collect_files(src)
+
+            with patch.object(ba2_gui, "save_config"):
+                win = ba2_gui.MainWindow()
+                for version, expected_index in ((2, 0), (3, 1)):
+                    archive_path = os.path.join(self.tmp, f"gui_dx10_v{version}.ba2")
+                    ba2_core.create_ba2_dx10(
+                        files, archive_path, compress=True,
+                        dx10_v3=(version == 3), ba2_version=version,
+                    )
+                    win.dx10_ver_combo.setCurrentIndex(1 - expected_index)
+                    win.open_archive_from_path(archive_path)
+                    self.assertEqual(win.dx10_ver_combo.currentIndex(), expected_index)
+                win.close()
+
     def test_compression_toggle_matches_initial_level(self):
         config = {"comp_level": 3, "compress": False}
         with patch.object(ba2_gui, "load_config", return_value=config), patch.object(ba2_gui, "save_config"):
@@ -328,7 +380,7 @@ class TestBA2Manager(unittest.TestCase):
         if self.gnrl_path:
             win.open_archive_from_path(self.gnrl_path)
             self.assertEqual(win.archive_tree.topLevelItemCount(), len(win.current_archive.entries))
-            win.filter_tree(".wem")
+            win.filter_tree(win.current_archive.entries[0].name)
             visible = sum(
                 1 for i in range(win.archive_tree.topLevelItemCount())
                 if not win.archive_tree.topLevelItem(i).isHidden()

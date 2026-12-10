@@ -463,6 +463,8 @@ class MainWindow(QMainWindow):
             return
 
         self.current_archive = arc
+        if arc.type == "DX10" and arc.version in (2, 3):
+            self.dx10_ver_combo.setCurrentIndex(1 if arc.version == 3 else 0)
         parent_dir = str(Path(path).parent)
         self.cfg["last_archive"] = parent_dir
         self._expand_fs_path(parent_dir)
