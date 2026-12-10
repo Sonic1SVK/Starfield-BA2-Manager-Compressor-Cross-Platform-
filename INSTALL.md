@@ -8,11 +8,6 @@ chmod +x Starfield-BA2-Manager-x86_64.AppImage
 ./Starfield-BA2-Manager-x86_64.AppImage
 ```
 
-Install the Flatpak bundle with:
-```bash
-flatpak install --user ./Starfield-BA2-Manager-x86_64.flatpak
-```
-
 ```bash
 git clone https://github.com
 cd Starfield-BA2-Manager-Compressor-Cross-Platform-

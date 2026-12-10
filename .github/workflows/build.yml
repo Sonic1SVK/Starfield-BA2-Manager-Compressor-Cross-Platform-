@@ -93,28 +93,9 @@ jobs:
           name: Starfield-BA2-Manager-AppImage-x86_64
           path: dist/Starfield-BA2-Manager-x86_64.AppImage
 
-  build-flatpak:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Flatpak build tools and runtime
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
-          flatpak remote-add --user --if-not-exists flathub \
-            https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user --noninteractive flathub \
-            org.kde.Platform//6.11 org.kde.Sdk//6.11
-      - name: Build Flatpak bundle
-        run: ./build_flatpak.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Starfield-BA2-Manager-Flatpak-x86_64
-          path: dist/Starfield-BA2-Manager-x86_64.flatpak
-
   publish-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build-windows, build-linux, build-flatpak]
+    needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -124,9 +105,8 @@ jobs:
           tag_name: v2.1.0
           name: Starfield BA2 Manager v2.1.0
           body: |
-            Standalone builds for Windows and Linux (x64), plus AppImage and Flatpak bundles for Linux.
+            Standalone builds for Windows and Linux (x64), plus an AppImage for Linux.
           files: |
             Starfield-BA2-Manager-Windows-x64/Starfield-BA2-Manager-Windows-x64.zip
             Starfield-BA2-Manager-Linux-x64/Starfield-BA2-Manager-Linux-x64.tar.gz
             Starfield-BA2-Manager-AppImage-x86_64/Starfield-BA2-Manager-x86_64.AppImage
-            Starfield-BA2-Manager-Flatpak-x86_64/Starfield-BA2-Manager-x86_64.flatpak
