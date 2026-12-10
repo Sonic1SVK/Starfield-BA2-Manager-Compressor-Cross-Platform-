@@ -2,7 +2,7 @@
   "name": "python-deps",
   "buildsystem": "simple",
   "build-commands": [
-    "pip3 install --verbose --exists-action=i --no-index --find-links=\"file://${PWD}\" --prefix=${FLATPAK_DEST} PyQt6 lz4"
+    "pip3 install --verbose --exists-action=i --no-index --find-links=\"file://${PWD}\" --prefix=${FLATPAK_DEST} PyQt6 lz4 texture2ddecoder ispc_texcomp"
   ],
   "sources": [
     {
@@ -24,6 +24,16 @@
       "type": "file",
       "url": "https://files.pythonhosted.org/packages/d2/fb/ba9256c48266a09012ed1d9b0253b9aa4fe9cdff094f8febf5b26a4aa2a2/lz4-4.4.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
       "sha256": "451039b609b9a88a934800b5fc6ee401c89ad9c175abf2f4d9f8b2e4ef1afc64"
+    },
+    {
+      "type": "file",
+      "url": "https://files.pythonhosted.org/packages/8b/89/4bb28293d4b49834386a81e9f89008dc872da5ee0564e370f560e16869a2/texture2ddecoder-1.0.6-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "09b98ea4d66e21aca42558727dc609a8a952e2b6eb09d0ee8e0e52ba14b7848a"
+    },
+    {
+      "type": "file",
+      "url": "https://files.pythonhosted.org/packages/2d/94/56e38e19b622f9de1ece8c32f4584902cc56fe1a3e20a85bbb844cea16bc/ispc_texcomp-1.0.1-cp311-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "48cc5f46351b0a6e15d48b68fa9feba57d59a1396c5ed90d93df18c3d84eeca7"
     }
   ]
 }

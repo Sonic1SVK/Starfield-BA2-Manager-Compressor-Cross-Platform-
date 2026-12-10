@@ -22,6 +22,11 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python test_ba2_manager.py
+      - name: Run automated GUI tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONIOENCODING: utf-8
+        run: python -u test_gui_auto.py
       - name: Build Windows EXE
         run: .\build.bat
       - name: Bundle vgmstream-cli for Windows
@@ -38,7 +43,7 @@ jobs:
           path: Starfield-BA2-Manager-Windows-x64.zip
 
   build-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,12 +51,17 @@ jobs:
           python-version: '3.12'
       - name: Install system libs & Python dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
+          sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-util1 libxkbcommon-x11-0 libxcb-icccm4 libxcb-xkb1 libxcb-cursor0
           pip install -r requirements.txt pyinstaller
       - name: Run automated tests
         env:
           QT_QPA_PLATFORM: offscreen
         run: python3 test_ba2_manager.py
+      - name: Run automated GUI tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONIOENCODING: utf-8
+        run: python3 -u test_gui_auto.py
       - name: Build Linux Binary
         run: chmod +x build.sh && ./build.sh
       - name: Bundle vgmstream-cli for Linux
@@ -67,8 +77,24 @@ jobs:
         with:
           name: Starfield-BA2-Manager-Linux-x64
           path: Starfield-BA2-Manager-Linux-x64.tar.gz
+      - name: Download appimagetool
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
+            --output "$RUNNER_TEMP/appimagetool-x86_64.AppImage"
+          echo "b90f4a8b18967545fda78a445b27680a1642f1ef9488ced28b65398f2be7add2  $RUNNER_TEMP/appimagetool-x86_64.AppImage" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/appimagetool-x86_64.AppImage"
+      - name: Build AppImage
+        env:
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool-x86_64.AppImage
+        run: ./build_appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Starfield-BA2-Manager-AppImage-x86_64
+          path: dist/Starfield-BA2-Manager-x86_64.AppImage
 
   publish-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
@@ -79,7 +105,8 @@ jobs:
           tag_name: v2.1.0
           name: Starfield BA2 Manager v2.1.0
           body: |
-            Standalone builds for Windows (x64, includes bundled `vgmstream-cli.exe` for `.wem` audio preview) and Linux (x64).
+            Standalone builds for Windows and Linux (x64), plus an AppImage for Linux.
           files: |
             Starfield-BA2-Manager-Windows-x64/Starfield-BA2-Manager-Windows-x64.zip
             Starfield-BA2-Manager-Linux-x64/Starfield-BA2-Manager-Linux-x64.tar.gz
+            Starfield-BA2-Manager-AppImage-x86_64/Starfield-BA2-Manager-x86_64.AppImage

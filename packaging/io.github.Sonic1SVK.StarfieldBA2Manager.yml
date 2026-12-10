@@ -18,7 +18,6 @@ modules:
     buildsystem: simple
     build-commands:
       - install -Dm755 vgmstream-cli ${FLATPAK_DEST}/bin/vgmstream-cli
-      - mkdir -p ${FLATPAK_DEST}/lib && cp -a *.so* ${FLATPAK_DEST}/lib/ 2>/dev/null || true
     sources:
       - type: archive
         url: https://github.com/vgmstream/vgmstream/releases/download/r2168/vgmstream-linux.zip
@@ -27,13 +26,15 @@ modules:
   - name: starfield-ba2-manager
     buildsystem: simple
     build-commands:
-      - mkdir -p ${FLATPAK_DEST}/bin && printf '#!/usr/bin/env python3\n' > ${FLATPAK_DEST}/bin/starfield-ba2-manager && cat ba2_gui.py >> ${FLATPAK_DEST}/bin/starfield-ba2-manager && chmod 755 ${FLATPAK_DEST}/bin/starfield-ba2-manager
-      - install -Dm644 ba2_core.py ba2_audio.py ba2_lang.py ${FLATPAK_DEST}/bin/
+      - install -Dm755 packaging/flatpak-launcher.sh ${FLATPAK_DEST}/bin/starfield-ba2-manager
+      - install -Dm755 ba2_gui.py ${FLATPAK_DEST}/bin/ba2_gui.py
+      - install -Dm644 ba2_core.py ${FLATPAK_DEST}/bin/ba2_core.py
+      - install -Dm644 ba2_audio.py ${FLATPAK_DEST}/bin/ba2_audio.py
+      - install -Dm644 ba2_lang.py ${FLATPAK_DEST}/bin/ba2_lang.py
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager.desktop ${FLATPAK_DEST}/share/applications/io.github.Sonic1SVK.StarfieldBA2Manager.desktop
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.Sonic1SVK.StarfieldBA2Manager.metainfo.xml
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager-mime.xml ${FLATPAK_DEST}/share/mime/packages/io.github.Sonic1SVK.StarfieldBA2Manager-mime.xml
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/io.github.Sonic1SVK.StarfieldBA2Manager.png
     sources:
-      - type: git
-        url: https://github.com/Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-.git
-        commit: 9b11a4ad89975d3cb53d24f8fffe0a39c3b47be0
+      - type: dir
+        path: ..

@@ -1,2 +1,4 @@
 PyQt6>=6.5.0
 lz4>=4.3.0
+texture2ddecoder>=1.0.6
+ispc_texcomp>=1.0.1
