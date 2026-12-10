@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as tmp:
     win.dx10_ver_combo.setCurrentIndex(0)  # DX10 v2 (zlib)
     app.processEvents()
     assert "Kompresia:" in win.lbl_comp.text()
-    print("[GUI OK] 1/5 Jazyk SK + roletka Kompresia lvl 9 + DX10 v2")
+    print("[GUI OK] 1/6 Jazyk SK + roletka Kompresia lvl 9 + DX10 v2")
 
     # 2. Simulacia kliknutia na 'Vytvorit BA2 (GNRL)' a vyplnenie dialogu
     gnrl_out = os.path.join(tmp, "AutoTest - Main.ba2")
@@ -55,6 +55,12 @@ with tempfile.TemporaryDirectory() as tmp:
         dlg = app.activeModalWidget()
         if isinstance(dlg, QDialog):
             edits = dlg.findChildren(ba2_gui.QLineEdit)
+            tree = dlg.findChild(ba2_gui.QTreeView)
+            assert tree is not None
+            assert dlg.width() >= 820
+            assert tree.model().filter() & ba2_gui.QDir.Filter.Hidden
+            tree.setCurrentIndex(tree.model().index(src))
+            assert edits[0].text() == src
             edits[0].setText(src)
             edits[1].setText(gnrl_out)
             dlg.accept()
@@ -62,7 +68,7 @@ with tempfile.TemporaryDirectory() as tmp:
     QTest.mouseClick(win.btn_create_gnrl, Qt.MouseButton.LeftButton)
     wait_worker(win)
     assert os.path.exists(gnrl_out)
-    print("[GUI OK] 2/5 Klik na Create BA2 (GNRL) -> zabaleny archív")
+    print("[GUI OK] 2/6 Klik na Create BA2 (GNRL) -> zabaleny archív")
 
     # 3. Simulacia kliknutia na 'Vytvorit BA2 (DX10)' (vratane automatickeho potvrdenia varovania)
     dx10_out = os.path.join(tmp, "AutoTest - Textures.ba2")
@@ -77,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
     QTest.mouseClick(win.btn_create_dx10, Qt.MouseButton.LeftButton)
     wait_worker(win)
     assert os.path.exists(dx10_out)
-    print("[GUI OK] 3/5 Klik na Create BA2 (DX10) + varovanie -> zabalene textury")
+    print("[GUI OK] 3/6 Klik na Create BA2 (DX10) + varovanie -> zabalene textury")
 
     # 4. Otvorenie zabaleneho DX10 archivu v GUI strome + filtrovanie cez Search
     win.open_archive_from_path(dx10_out)
@@ -87,7 +93,7 @@ with tempfile.TemporaryDirectory() as tmp:
     app.processEvents()
     visible = sum(1 for i in range(win.archive_tree.topLevelItemCount()) if not win.archive_tree.topLevelItem(i).isHidden())
     assert visible == 1
-    print("[GUI OK] 4/5 Otvorenie DX10 v GUI strome + live vyhladavanie 'face_ao'")
+    print("[GUI OK] 4/6 Otvorenie DX10 v GUI strome + live vyhladavanie 'face_ao'")
 
     # 5. Export vsetkeho z otvoreneho DX10 archivu
     ext_dir = os.path.join(tmp, "extracted")
@@ -96,7 +102,83 @@ with tempfile.TemporaryDirectory() as tmp:
     QTest.mouseClick(win.btn_extract_all, Qt.MouseButton.LeftButton)
     wait_worker(win)
     assert os.path.exists(os.path.join(ext_dir, "textures/test/diffuse.dds"))
-    print("[GUI OK] 5/5 Klik na Exportovat vsetko -> DDS subory rozbalene")
+    print("[GUI OK] 5/6 Klik na Exportovat vsetko -> DDS subory rozbalene")
+
+    # 6. Otvorenie DDS nahladu, porovnanie BA2, prevod BC6H a ulozenie vysledku.
+    other_ba2 = os.path.join(tmp, "Other compressor.ba2")
+    ba2_core.create_ba2_dx10(ba2_core.collect_files(src), other_ba2, compress=True)
+    win.search_input.clear()
+    app.processEvents()
+    item = next(
+        win.archive_tree.topLevelItem(i)
+        for i in range(win.archive_tree.topLevelItemCount())
+        if win.archive_tree.topLevelItem(i).data(0, Qt.ItemDataRole.UserRole).name
+        == "textures/test/diffuse.dds"
+    )
+    converted_path = os.path.join(tmp, "diffuse-test-BC6H.dds")
+    dialog_errors = []
+    dialog_opened = {"value": False}
+
+    def exercise_dds_dialog():
+        dlg = app.activeModalWidget()
+        try:
+            assert isinstance(dlg, QDialog)
+            dialog_opened["value"] = True
+            image_labels = [
+                label for label in dlg.findChildren(ba2_gui.QLabel)
+                if label.pixmap() is not None and not label.pixmap().isNull()
+            ]
+            assert image_labels, "DDS náhľad sa nevykreslil"
+
+            ba2_gui.QFileDialog.getOpenFileName = staticmethod(
+                lambda *a, **k: (other_ba2, "")
+            )
+            compare_button = next(
+                button for button in dlg.findChildren(ba2_gui.QPushButton)
+                if button.text() == "Porovnať s iným BA2…"
+            )
+            compare_button.click()
+            assert any(
+                "DDS hlavičky sedia" in label.text()
+                for label in dlg.findChildren(ba2_gui.QLabel)
+            ), "Porovnanie BA2 neoverilo zhodu hlavičiek"
+
+            conversion_format = dlg.findChild(ba2_gui.QComboBox)
+            conversion_format.setCurrentText("BC6H")
+            convert_button = next(
+                button for button in dlg.findChildren(ba2_gui.QPushButton)
+                if button.text() == "Prekódovať mip 0 a overiť hlavičku"
+            )
+            convert_button.click()
+            assert any(
+                "DXGI 95" in label.text() and "payload" in label.text()
+                for label in dlg.findChildren(ba2_gui.QLabel)
+            ), "Konverzia BC6H neoverila výstupný payload"
+
+            ba2_gui.QFileDialog.getSaveFileName = staticmethod(
+                lambda *a, **k: (converted_path, "")
+            )
+            save_button = next(
+                button for button in dlg.findChildren(ba2_gui.QPushButton)
+                if button.text() == "Uložiť DDS…"
+            )
+            assert save_button.isEnabled()
+            save_button.click()
+            dlg.reject()
+        except Exception as error:
+            dialog_errors.append(error)
+            if isinstance(dlg, QDialog):
+                dlg.reject()
+
+    QTimer.singleShot(100, exercise_dds_dialog)
+    win.archive_tree.itemDoubleClicked.emit(item, 0)
+    assert dialog_opened["value"], "DDS náhľad sa neotvoril cez udalosť dvojkliku"
+    assert not dialog_errors, dialog_errors
+    with open(converted_path, "rb") as converted_file:
+        converted_inspection = ba2_core.inspect_dds(converted_file.read())
+    assert converted_inspection["complete"]
+    assert converted_inspection["meta"]["dxgi"] == 95
+    print("[GUI OK] 6/6 DDS náhľad + porovnanie BA2 + BC6H prevod/export")
 
     win.close()
     print("\n=== KOMPLETNY AUTONOMNY GUI TEST PREBEHOL NA 100 % ===")

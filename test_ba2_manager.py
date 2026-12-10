@@ -9,9 +9,11 @@ import struct
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt6.QtCore import QDir
 from PyQt6.QtWidgets import QApplication
 import ba2_core
 import ba2_audio
@@ -150,6 +152,136 @@ class TestBA2Manager(unittest.TestCase):
         diff = ba2_core.compare_archives(arc_new, arc_new)
         self.assertEqual(diff["same"], len(sub))
 
+    def test_create_gnrl_includes_dds_and_skips_ba2_and_output(self):
+        with tempfile.TemporaryDirectory(dir=self.tmp) as src:
+            dds_path = os.path.join(src, "texture.dds")
+            ba2_path = os.path.join(src, "nested.ba2")
+            output_path = os.path.join(src, "created.ba2")
+            with open(dds_path, "wb") as f:
+                f.write(b"DDS data")
+            with open(ba2_path, "wb") as f:
+                f.write(b"nested archive")
+            with open(output_path, "wb") as f:
+                f.write(b"old output")
+
+            files = ba2_core.collect_files(src)
+            self.assertEqual(ba2_core.create_ba2(files, output_path), 1)
+
+            archive = ba2_core.BA2Archive(output_path)
+            archive.parse()
+            self.assertEqual([entry.name for entry in archive.entries], ["texture.dds"])
+            with open(output_path, "rb") as f:
+                self.assertEqual(archive.read_entry(f, archive.entries[0]), b"DDS data")
+
+    def test_legacy_ba2_versions_roundtrip_and_repack(self):
+        with tempfile.TemporaryDirectory(dir=self.tmp) as src:
+            data_path = os.path.join(src, "readme.txt")
+            with open(data_path, "wb") as f:
+                f.write(b"Fallout archive payload")
+            files = ba2_core.collect_files(src)
+
+            for version in (1, 7, 8):
+                with self.subTest(version=version):
+                    archive_path = os.path.join(self.tmp, f"legacy_{version}.ba2")
+                    repacked_path = os.path.join(self.tmp, f"legacy_{version}_repacked.ba2")
+                    ba2_core.create_ba2(files, archive_path, compress=True, ba2_version=version)
+                    original = ba2_core.BA2Archive(archive_path)
+                    original.parse()
+                    self.assertEqual(original.version, version)
+                    self.assertEqual(len(original.entries), 1)
+
+                    ba2_core.repack_ba2(original, original.entries, repacked_path, compress=True)
+                    repacked = ba2_core.BA2Archive(repacked_path)
+                    repacked.parse()
+                    self.assertEqual(repacked.version, version)
+                    with open(repacked_path, "rb") as f:
+                        self.assertEqual(repacked.read_entry(f, repacked.entries[0]), b"Fallout archive payload")
+
+    def test_legacy_dx10_versions_and_compression_report(self):
+        with tempfile.TemporaryDirectory(dir=self.tmp) as src:
+            path = os.path.join(src, "legacy.dds")
+            dds_data = ba2_core.build_dds_header(4, 4, 1, 71, False) + (b"\x55" * 8)
+            with open(path, "wb") as f:
+                f.write(dds_data)
+
+            for version in (1, 7, 8):
+                with self.subTest(version=version):
+                    archive_path = os.path.join(self.tmp, f"legacy_dx10_{version}.ba2")
+                    ba2_core.create_ba2_dx10(
+                        ba2_core.collect_files(src), archive_path, compress=True, ba2_version=version
+                    )
+                    archive = ba2_core.BA2Archive(archive_path)
+                    archive.parse()
+                    self.assertEqual((archive.version, archive.type), (version, "DX10"))
+                    report = ba2_core.compression_report(archive, archive.entries[0])
+                    self.assertTrue(report["dds"]["complete"])
+                    self.assertTrue(report["dds"]["matches_archive"])
+                    self.assertIn("ZLIB 6", report["candidates"])
+
+    def test_dds_preview_decodes_bc1_and_checks_legacy_headers(self):
+        dds_data = ba2_core.build_dds_header(4, 4, 1, 71, False) + (b"\x00" * 8)
+        inspection = ba2_core.inspect_dds(dds_data)
+        image = ba2_gui.MainWindow._dds_preview_image(dds_data, inspection)
+        self.assertEqual((image.width(), image.height()), (4, 4))
+
+        rgb565 = ba2_core.build_dds_header(4, 4, 1, 85, False) + (b"\x00" * 32)
+        info, pixels = ba2_core.parse_dds(rgb565)
+        self.assertEqual(info["dxgi"], 85)
+        self.assertEqual(len(pixels), 32)
+
+    def test_dds_conversion_emits_consistent_legacy_and_dx10_headers(self):
+        image = ba2_gui.QImage(5, 3, ba2_gui.QImage.Format.Format_RGBA8888)
+        image.fill(0xFF804020)
+        for fmt, expected_header in (("BC1", 128), ("BC3", 128), ("BC4", 128),
+                                     ("BC5", 128), ("BC6H", 148), ("BC7", 148)):
+            with self.subTest(format=fmt):
+                data, dxgi = ba2_gui.MainWindow._convert_dds_test(image, fmt)
+                inspection = ba2_core.inspect_dds(data)
+                self.assertEqual(inspection["header_size"], expected_header)
+                self.assertEqual(inspection["meta"]["dxgi"], dxgi)
+                self.assertTrue(inspection["complete"])
+                self.assertEqual(
+                    inspection["actual_data_size"], inspection["expected_data_size"]
+                )
+                if fmt == "BC6H":
+                    decoded = ba2_gui.texture2ddecoder.decode_bc6(
+                        data[inspection["header_size"]:], image.width(), image.height()
+                    )
+                    self.assertEqual(tuple(decoded[:3]), (128, 64, 32))
+
+    def test_repack_dx10_preserves_texture_data(self):
+        with tempfile.TemporaryDirectory(dir=self.tmp) as src:
+            dds_path = os.path.join(src, "texture.dds")
+            dds_data = (
+                ba2_core.build_dds_header(64, 64, 1, 71, False)
+                + bytes(range(256)) * 8
+            )
+            with open(dds_path, "wb") as f:
+                f.write(dds_data)
+
+            original_path = os.path.join(self.tmp, "original_dx10.ba2")
+            repacked_path = os.path.join(self.tmp, "repacked_dx10.ba2")
+            ba2_core.create_ba2_dx10(ba2_core.collect_files(src), original_path)
+            original = ba2_core.BA2Archive(original_path)
+            original.parse()
+            self.assertEqual(ba2_core.repack_ba2(original, original.entries, repacked_path), 1)
+
+            repacked = ba2_core.BA2Archive(repacked_path)
+            repacked.parse()
+            with open(original_path, "rb") as source, open(repacked_path, "rb") as result:
+                self.assertEqual(
+                    repacked.read_entry(result, repacked.entries[0]),
+                    original.read_entry(source, original.entries[0]),
+                )
+
+    def test_compression_toggle_matches_initial_level(self):
+        config = {"comp_level": 3, "compress": False}
+        with patch.object(ba2_gui, "load_config", return_value=config), patch.object(ba2_gui, "save_config"):
+            win = ba2_gui.MainWindow()
+            self.assertEqual(win.comp_level_combo.currentIndex(), 2)
+            self.assertTrue(win.act_compress.isChecked())
+            win.close()
+
     def test_04_wem_audio_decoding(self):
         """Audio: dekódovanie .wem z archívu do validného .wav cez vgmstream-cli."""
         if not self.gnrl_path:
@@ -174,6 +306,8 @@ class TestBA2Manager(unittest.TestCase):
         """GUI: inicializácia MainWindow, načítanie archívu, filter a prepnutie jazyka."""
         win = ba2_gui.MainWindow()
         self.assertFalse(hasattr(win, "sep_combo"), "Odstránený prepínač Separator nesmie existovať")
+        self.assertTrue(win.fs_model.filter() & QDir.Filter.Hidden)
+        self.assertTrue(win.fs_model.filter() & QDir.Filter.System)
 
         win._switch_language("sk")
         self.assertIn("Manažér", win.windowTitle())

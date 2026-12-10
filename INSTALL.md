@@ -1,6 +1,6 @@
 # Installation Guide
 - **Option 1 (Recommended):** Download binaries from [Releases page](releases/latest).
-- **Option 2 (Source):** Requires Python 3.10+, PyQt6, and lz4.
+- **Option 2 (Source):** Requires Python 3.11+, PyQt6, lz4, texture2ddecoder, and ispc_texcomp.
 ```bash
 git clone https://github.com
 cd Starfield-BA2-Manager-Compressor-Cross-Platform-

@@ -6,19 +6,22 @@ import locale
 import os
 import shutil
 import subprocess
+import struct
 import sys
 import tempfile
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, QObject, pyqtSignal, QDir
-from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QFileSystemModel
+from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QFileSystemModel, QImage, QPixmap
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QMenu, QTreeView, QTreeWidget, QTreeWidgetItem, QPushButton,
     QLabel, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QCheckBox, QProgressBar,
     QFileDialog, QMessageBox, QSplitter, QGroupBox, QToolBar,
-    QAbstractItemView, QHeaderView, QInputDialog,
+    QAbstractItemView, QHeaderView, QInputDialog, QPlainTextEdit, QScrollArea,
 )
+import ispc_texcomp
+import texture2ddecoder
 
 import ba2_core
 import ba2_audio
@@ -186,6 +189,8 @@ class MainWindow(QMainWindow):
         self.comp_level_combo = QComboBox()
         self.comp_level_combo.addItems(["0: No compression", "1: Fast (lvl 1)", "3: Low (lvl 3)", "6: Standard / CK (lvl 6)", "9: High (lvl 9)"])
         self.comp_level_combo.setCurrentIndex({0: 0, 1: 1, 3: 2, 6: 3, 9: 4}.get(int(self.cfg["comp_level"][0] if isinstance(self.cfg.get("comp_level"), list) else self.cfg.get("comp_level", 6)), 3))
+        # The selected level is the source of truth for whether compression is enabled.
+        self.act_compress.setChecked(self.comp_level_combo.currentIndex() > 0)
         self.comp_level_combo.currentIndexChanged.connect(self._on_comp_level_changed)
         self.dx10_ver_combo = QComboBox()
         self.dx10_ver_combo.addItems(["Textures: DX10 v2 (zlib)", "Textures: DX10 v3 (LZ4)"])
@@ -228,7 +233,10 @@ class MainWindow(QMainWindow):
         self.fs_model = QFileSystemModel()
         start_dir = self.cfg.get("dir_open") or self.cfg.get("last_archive") or str(Path.home())
         self.fs_model.setRootPath("/")
-        self.fs_model.setFilter(QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot)
+        self.fs_model.setFilter(
+            QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot
+            | QDir.Filter.Hidden | QDir.Filter.System
+        )
 
         self.fs_tree = QTreeView()
         self.fs_tree.setModel(self.fs_model)
@@ -470,6 +478,324 @@ class MainWindow(QMainWindow):
         entry = item.data(0, Qt.ItemDataRole.UserRole)
         if entry and ba2_audio.is_audio(entry.name):
             self.play_audio()
+        elif entry and (entry.dx10 or entry.name.lower().endswith(".dds")):
+            self._show_dds_preview(entry)
+
+    @staticmethod
+    def _decode_bc2(data: bytes, width: int, height: int) -> bytes:
+        blocks_x = (width + 3) // 4
+        blocks_y = (height + 3) // 4
+        color_blocks = bytearray()
+        alpha_blocks = []
+        for block_index in range(blocks_x * blocks_y):
+            block = data[block_index * 16:(block_index + 1) * 16]
+            alpha = int.from_bytes(block[:8], "little")
+            c0, c1, selectors = struct.unpack_from("<HHI", block, 8)
+            if c0 <= c1:
+                c0, c1 = c1, c0
+                remapped = 0
+                for pixel in range(16):
+                    selector = (selectors >> (pixel * 2)) & 3
+                    selector = (1, 0, 3, 2)[selector]
+                    remapped |= selector << (pixel * 2)
+                selectors = remapped
+            color_blocks.extend(struct.pack("<HHI", c0, c1, selectors))
+            alpha_blocks.append(alpha)
+
+        decoded = bytearray(texture2ddecoder.decode_bc1(bytes(color_blocks), width, height))
+        for by in range(blocks_y):
+            for bx in range(blocks_x):
+                alpha = alpha_blocks[by * blocks_x + bx]
+                for py in range(4):
+                    y = by * 4 + py
+                    if y >= height:
+                        continue
+                    for px in range(4):
+                        x = bx * 4 + px
+                        if x < width:
+                            pixel = py * 4 + px
+                            decoded[(y * width + x) * 4 + 3] = ((alpha >> (pixel * 4)) & 15) * 17
+        return bytes(decoded)
+
+    @staticmethod
+    def _dds_preview_image(data: bytes, inspection: dict) -> QImage:
+        meta = inspection["meta"]
+        width, height, dxgi = meta["width"], meta["height"], meta["dxgi"]
+        body = data[inspection["header_size"]:]
+        first_mip_size = ba2_core.mip_size(dxgi, width, height)
+        if not first_mip_size or len(body) < first_mip_size:
+            raise ba2_core.BA2Error("Nepodporovaný alebo neúplný DDS pixelový formát.")
+        body = body[:first_mip_size]
+
+        if dxgi in (70, 71, 72):
+            pixels = texture2ddecoder.decode_bc1(body, width, height)
+            image = QImage(pixels, width, height, width * 4, QImage.Format.Format_ARGB32)
+        elif dxgi in (73, 74, 75):
+            pixels = MainWindow._decode_bc2(body, width, height)
+            image = QImage(pixels, width, height, width * 4, QImage.Format.Format_ARGB32)
+        elif dxgi in (76, 77, 78):
+            pixels = texture2ddecoder.decode_bc3(body, width, height)
+            image = QImage(pixels, width, height, width * 4, QImage.Format.Format_ARGB32)
+        elif dxgi in (79, 80, 81):
+            pixels = texture2ddecoder.decode_bc4(body, width, height)
+            image = QImage(pixels, width, height, width * 4, QImage.Format.Format_ARGB32)
+        elif dxgi in (82, 83, 84):
+            pixels = texture2ddecoder.decode_bc5(body, width, height)
+            image = QImage(pixels, width, height, width * 4, QImage.Format.Format_ARGB32)
+        elif dxgi in (94, 95, 96):
+            pixels = texture2ddecoder.decode_bc6(body, width, height)
+            image = QImage(pixels, width, height, width * 4, QImage.Format.Format_ARGB32)
+        elif dxgi in (97, 98, 99):
+            pixels = texture2ddecoder.decode_bc7(body, width, height)
+            image = QImage(pixels, width, height, width * 4, QImage.Format.Format_ARGB32)
+        elif dxgi in (28, 29):
+            image = QImage(body, width, height, width * 4, QImage.Format.Format_RGBA8888)
+        elif dxgi in (87, 91):
+            image = QImage(body, width, height, width * 4, QImage.Format.Format_ARGB32)
+        elif dxgi == 88:
+            image = QImage(body, width, height, width * 4, QImage.Format.Format_RGB32)
+        elif dxgi in (61, 65):
+            image = QImage(body, width, height, width, QImage.Format.Format_Grayscale8)
+        else:
+            raise ba2_core.BA2Error(f"Náhľad formátu DXGI {dxgi} zatiaľ nie je podporovaný.")
+        if image.isNull():
+            raise ba2_core.BA2Error("DDS dekodér nedokázal vytvoriť obrázok.")
+        return image.copy()
+
+    @staticmethod
+    def _convert_dds_test(image: QImage, format_name: str) -> tuple[bytes, int]:
+        width, height = image.width(), image.height()
+        rgba = image.convertToFormat(QImage.Format.Format_RGBA8888)
+        pixel_data = rgba.constBits()
+        pixel_data.setsize(rgba.sizeInBytes())
+        source_pixels = bytes(pixel_data)
+        stride = rgba.bytesPerLine()
+        padded_width = (width + 3) // 4 * 4
+        padded_height = (height + 3) // 4 * 4
+        padded_pixels = bytearray(padded_width * padded_height * 4)
+        for y in range(padded_height):
+            source_y = min(y, height - 1)
+            row = source_pixels[source_y * stride:source_y * stride + width * 4]
+            if padded_width > width:
+                row += row[-4:] * (padded_width - width)
+            target_offset = y * padded_width * 4
+            padded_pixels[target_offset:target_offset + len(row)] = row
+        surface = ispc_texcomp.RGBASurface(
+            bytes(padded_pixels), padded_width, padded_height, padded_width * 4
+        )
+        if format_name == "BC6H":
+            half_pixels = bytearray(padded_width * padded_height * 8)
+            for pixel_offset in range(0, len(padded_pixels), 4):
+                struct.pack_into(
+                    "<4e",
+                    half_pixels,
+                    pixel_offset * 2,
+                    *(channel / 255 for channel in padded_pixels[pixel_offset:pixel_offset + 4]),
+                )
+            surface = ispc_texcomp.RGBASurface(
+                bytes(half_pixels), padded_width, padded_height, padded_width * 8
+            )
+        formats = {
+            "BC1": (71, lambda: ispc_texcomp.compress_blocks_bc1(surface)),
+            "BC3": (77, lambda: ispc_texcomp.compress_blocks_bc3(surface)),
+            "BC4": (80, lambda: ispc_texcomp.compress_blocks_bc4(surface)),
+            "BC5": (83, lambda: ispc_texcomp.compress_blocks_bc5(surface)),
+            "BC6H": (95, lambda: ispc_texcomp.compress_blocks_bc6h(
+                surface, ispc_texcomp.BC6HEncSettings.from_profile("fast")
+            )),
+            "BC7": (98, lambda: ispc_texcomp.compress_blocks_bc7(
+                surface, ispc_texcomp.BC7EncSettings.from_profile("alpha_fast")
+            )),
+        }
+        dxgi, encode = formats[format_name]
+        encoded = encode()
+        encoded_size = ba2_core.mip_size(dxgi, width, height)
+        if len(encoded) < encoded_size:
+            raise ba2_core.BA2Error("BC enkodér vrátil neúplné bloky.")
+        encoded = encoded[:encoded_size]
+        dds = ba2_core.build_dds_header(width, height, 1, dxgi, False) + encoded
+        inspection = ba2_core.inspect_dds(dds)
+        if not inspection["complete"] or inspection["actual_data_size"] != inspection["expected_data_size"]:
+            raise ba2_core.BA2Error("Vygenerovaná DDS hlavička nesedí s veľkosťou BC dát.")
+        if MainWindow._dds_preview_image(dds, inspection).isNull():
+            raise ba2_core.BA2Error("Kontrolné dekódovanie novej DDS textúry zlyhalo.")
+        return dds, dxgi
+
+    @staticmethod
+    def _compression_text(entry, report: dict) -> str:
+        lines = [
+            f"BA2: v{report['version']} {report['archive_type']} ({report['codec']})",
+            f"BA2 payload: {report['stored_size']:,} / {report['raw_size']:,} B",
+        ]
+        dds = report["dds"]
+        if dds:
+            meta = dds["meta"]
+            status = "OK" if dds["complete"] else "NEÚPLNÉ DÁTA"
+            if not dds["matches_archive"]:
+                status += " — BA2/DDS hlavičky sa nezhodujú"
+            lines.extend([
+                f"DDS: {meta['width']}×{meta['height']}, {meta['mips']} mip, DXGI {meta['dxgi']}",
+                f"Hlavička {dds['header_size']} B; dáta {dds['actual_data_size']:,} / "
+                f"{dds['expected_data_size']:,} B — {status}",
+            ])
+        lines.append("Odhad veľkosti uložených BA2 chunkov (bez názvov/hlavičky):")
+        for name, size in sorted(report["candidates"].items(), key=lambda item: item[1]):
+            lines.append(f"  {name}: {size:,} B")
+        return "\n".join(lines)
+
+    def _show_dds_preview(self, entry):
+        archive = self.current_archive
+        if not archive:
+            return
+        if entry.size > 256 * 1024 * 1024:
+            QMessageBox.warning(self, "DDS", "DDS súbor je príliš veľký na bezpečný náhľad (limit 256 MiB).")
+            return
+
+        try:
+            with open(archive.path, "rb") as f:
+                data = archive.read_entry(f, entry)
+            inspection = ba2_core.inspect_dds(data, entry.name)
+            report = ba2_core.compression_report(archive, entry)
+            image = None
+            preview_error = "Náhľad nie je dostupný pre tento formát."
+            meta = inspection["meta"]
+            if inspection["complete"] and meta["width"] * meta["height"] <= 16_000_000:
+                try:
+                    image = self._dds_preview_image(data, inspection)
+                    preview_error = ""
+                except Exception as e:
+                    preview_error = f"Náhľad sa nepodarilo dekódovať: {e}"
+        except Exception as e:
+            QMessageBox.critical(self, self.t("error"), str(e))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"DDS — {entry.name}")
+        dialog.setMinimumSize(780, 560)
+        dialog.resize(1000, 720)
+        layout = QVBoxLayout(dialog)
+        image_scroll = QScrollArea()
+        image_scroll.setWidgetResizable(True)
+        image_label = QLabel(preview_error if image is None else "")
+        image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if image is not None:
+            image_label.setPixmap(QPixmap.fromImage(image).scaled(
+                900, 480, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            ))
+        image_scroll.setWidget(image_label)
+        layout.addWidget(image_scroll, 1)
+
+        report_box = QPlainTextEdit()
+        report_box.setReadOnly(True)
+        report_box.setPlainText(self._compression_text(entry, report))
+        report_box.setMaximumHeight(190)
+        layout.addWidget(report_box)
+
+        compare_row = QHBoxLayout()
+        compare_button = QPushButton("Porovnať s iným BA2…")
+        compare_result = QLabel()
+        compare_result.setWordWrap(True)
+        compare_row.addWidget(compare_button)
+        compare_row.addWidget(compare_result, 1)
+        layout.addLayout(compare_row)
+
+        def compare_archive():
+            other_path, _ = QFileDialog.getOpenFileName(
+                dialog, "Vyber BA2 vytvorený iným kompresorom", str(Path(archive.path).parent),
+                "BA2 (*.ba2 *.BA2)"
+            )
+            if not other_path:
+                return
+            try:
+                other = ba2_core.BA2Archive(other_path)
+                other.parse()
+                match = next(
+                    (candidate for candidate in other.entries
+                     if candidate.name.replace("\\", "/").casefold() == entry.name.replace("\\", "/").casefold()),
+                    None,
+                )
+                if match is None:
+                    compare_result.setText("Druhý archív neobsahuje DDS s rovnakou cestou.")
+                    return
+                other_report = ba2_core.compression_report(other, match)
+                own_dds = report["dds"]["meta"]
+                other_dds = other_report["dds"]["meta"] if other_report["dds"] else None
+                headers_match = bool(other_dds) and all(
+                    own_dds[key] == other_dds[key] for key in ("width", "height", "mips", "dxgi", "tile")
+                )
+                delta = other_report["stored_size"] - report["stored_size"]
+                compare_result.setText(
+                    f"Tento BA2: {report['stored_size']:,} B; druhý BA2 v{other.version}: "
+                    f"{other_report['stored_size']:,} B; rozdiel {delta:+,} B. "
+                    f"DDS hlavičky {'sedia' if headers_match else 'sa líšia'}."
+                )
+            except Exception as e:
+                QMessageBox.critical(dialog, self.t("error"), str(e))
+
+        compare_button.clicked.connect(compare_archive)
+
+        conversion_row = QHBoxLayout()
+        conversion_format = QComboBox()
+        conversion_format.addItems(["BC1", "BC3", "BC4", "BC5", "BC6H", "BC7"])
+        convert_button = QPushButton("Prekódovať mip 0 a overiť hlavičku")
+        save_converted_button = QPushButton("Uložiť DDS…")
+        save_converted_button.setEnabled(False)
+        conversion_result = QLabel()
+        conversion_result.setWordWrap(True)
+        converted_data = {"value": None}
+
+        def convert_texture():
+            if image is None:
+                conversion_result.setText("Najprv treba dekódovateľný DDS náhľad.")
+                return
+            try:
+                converted, dxgi = self._convert_dds_test(image, conversion_format.currentText())
+                converted_data["value"] = converted
+                converted_check = ba2_core.inspect_dds(converted)
+                base_size = ba2_core.mip_size(
+                    inspection["meta"]["dxgi"], inspection["meta"]["width"], inspection["meta"]["height"]
+                )
+                delta = len(converted) - inspection["header_size"] - base_size
+                conversion_result.setText(
+                    f"DXGI {dxgi}, DDS hlavička {converted_check['header_size']} B je platná; "
+                    f"payload {converted_check['actual_data_size']:,}/"
+                    f"{converted_check['expected_data_size']:,} B. "
+                    f"Veľkosť mip 0 oproti originálu: {delta:+,} B. "
+                    "Výstup obsahuje iba prvý mip."
+                )
+                save_converted_button.setEnabled(True)
+            except Exception as e:
+                conversion_result.setText(f"Konverzia zlyhala: {e}")
+                save_converted_button.setEnabled(False)
+
+        def save_converted():
+            if converted_data["value"] is None:
+                return
+            default_name = f"{Path(entry.name).stem}-test-{conversion_format.currentText()}.dds"
+            default_path = str(Path(archive.path).with_name(default_name))
+            output, _ = QFileDialog.getSaveFileName(dialog, "Uložiť testovaciu DDS", default_path, "DDS (*.dds)")
+            if output:
+                if not output.lower().endswith(".dds"):
+                    output += ".dds"
+                try:
+                    with open(output, "wb") as target:
+                        target.write(converted_data["value"])
+                    conversion_result.setText(f"Uložené: {output}")
+                except OSError as e:
+                    QMessageBox.critical(dialog, self.t("error"), str(e))
+
+        convert_button.clicked.connect(convert_texture)
+        save_converted_button.clicked.connect(save_converted)
+        conversion_row.addWidget(conversion_format)
+        conversion_row.addWidget(convert_button)
+        conversion_row.addWidget(save_converted_button)
+        layout.addLayout(conversion_row)
+        layout.addWidget(conversion_result)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.exec()
 
     def _add_to_recent_files(self, path: str):
         recent = self.cfg.get("recent", [])
@@ -630,10 +956,18 @@ class MainWindow(QMainWindow):
         arc = self.current_archive
         compress = self.act_compress.isChecked()
         sep = "\\" 
+        use_dx10_v3 = (
+            arc.type == "DX10" and arc.version in (2, 3)
+            and self.dx10_ver_combo.currentIndex() == 1
+        )
         repacked_tmpl = self.t("repacked")
 
         def job(cb):
-            c_on, c_lvl = self._selected_comp_params(); n = ba2_core.repack_ba2(arc, entries, out_path, compress=c_on, progress=cb, path_sep="\\", comp_level=c_lvl, dx10_v3=(self.dx10_ver_combo.currentIndex() == 1))
+            c_on, c_lvl = self._selected_comp_params()
+            n = ba2_core.repack_ba2(
+                arc, entries, out_path, compress=c_on, progress=cb, path_sep="\\",
+                comp_level=c_lvl, dx10_v3=use_dx10_v3
+            )
             return repacked_tmpl.format(n, out_path)
 
         self._run_async(job)
@@ -641,14 +975,40 @@ class MainWindow(QMainWindow):
     def create_archive(self, dx10: bool = False):
         dlg = QDialog(self)
         dlg.setWindowTitle(f"{self.t('pack')} ({'DX10' if dx10 else 'GNRL'})")
-        dlg.setMinimumWidth(540)
+        dlg.setMinimumSize(820, 600)
+        dlg.resize(1000, 760)
         form = QFormLayout(dlg)
+
+        archive_target_combo = QComboBox()
+        archive_target_combo.addItems([
+            "Starfield (BA2 v2 / DX10 v3)",
+            "Fallout 4 / Fallout 76 (BA2 v1)",
+            "Fallout 4 Next-Gen (BA2 v8)",
+        ])
+        saved_target = self.cfg.get("ba2_target", 0)
+        archive_target_combo.setCurrentIndex(
+            saved_target if isinstance(saved_target, int) and saved_target in range(3) else 0
+        )
 
         src_edit = QLineEdit(self.cfg.get("last_src", str(Path.home())))
         btn_src = QPushButton(self.t("browse"))
         row_src = QHBoxLayout()
         row_src.addWidget(src_edit, 1)
         row_src.addWidget(btn_src)
+
+        source_model = QFileSystemModel(dlg)
+        source_model.setRootPath("/")
+        source_model.setFilter(
+            QDir.Filter.AllDirs | QDir.Filter.NoDotAndDotDot
+            | QDir.Filter.Hidden | QDir.Filter.System
+        )
+        source_tree = QTreeView()
+        source_tree.setModel(source_model)
+        source_tree.setRootIndex(source_model.index("/"))
+        source_tree.setHeaderHidden(True)
+        source_tree.setMinimumHeight(320)
+        for col in range(1, source_model.columnCount()):
+            source_tree.hideColumn(col)
 
         default_out = str(Path(self.cfg.get("last_dst", str(Path.home()))) / ("Archive - Textures.ba2" if dx10 else "Archive - Main.ba2"))
         dst_edit = QLineEdit(default_out)
@@ -663,6 +1023,13 @@ class MainWindow(QMainWindow):
         lbl_preview = QLabel("")
         lbl_preview.setStyleSheet("color: #888; font-style: italic;")
 
+        def set_source_dir(path: str):
+            src_edit.setText(path)
+            folder_name = Path(path).name or "Archive"
+            suffix = " - Textures.ba2" if dx10 else " - Main.ba2"
+            dst_dir = str(Path(dst_edit.text()).parent) if dst_edit.text() else self.cfg.get("last_dst", str(Path.home()))
+            dst_edit.setText(str(Path(dst_dir) / (folder_name + suffix)))
+
         def update_preview():
             s = src_edit.text().strip()
             ex = ba2_core.example_path(s, use_root=chk_root.isChecked()) if s and os.path.isdir(s) else None
@@ -671,12 +1038,23 @@ class MainWindow(QMainWindow):
         def pick_src():
             d = QFileDialog.getExistingDirectory(dlg, self.t("dlg_src"), src_edit.text() or str(Path.home()))
             if d:
-                src_edit.setText(d)
-                folder_name = Path(d).name or "Archive"
-                suffix = " - Textures.ba2" if dx10 else " - Main.ba2"
-                dst_dir = str(Path(dst_edit.text()).parent) if dst_edit.text() else self.cfg.get("last_dst", str(Path.home()))
-                dst_edit.setText(str(Path(dst_dir) / (folder_name + suffix)))
-                update_preview()
+                set_source_dir(d)
+
+        def on_source_directory_changed(index, _previous):
+            if index.isValid():
+                set_source_dir(source_model.filePath(index))
+
+        source_dir = Path(src_edit.text()).expanduser()
+        if source_dir.is_dir():
+            for directory in reversed((source_dir, *source_dir.parents)):
+                index = source_model.index(str(directory))
+                if index.isValid():
+                    source_tree.expand(index)
+            source_index = source_model.index(str(source_dir))
+            if source_index.isValid():
+                source_tree.setCurrentIndex(source_index)
+                source_tree.scrollTo(source_index)
+        source_tree.selectionModel().currentChanged.connect(on_source_directory_changed)
 
         def pick_dst():
             f, _ = QFileDialog.getSaveFileName(dlg, self.t("dlg_save"), dst_edit.text() or str(Path.home()), "BA2 (*.ba2)")
@@ -692,6 +1070,11 @@ class MainWindow(QMainWindow):
         update_preview()
 
         form.addRow(self.t("src"), row_src)
+        folder_group = QGroupBox("Folders")
+        folder_layout = QVBoxLayout(folder_group)
+        folder_layout.addWidget(source_tree)
+        form.addRow(folder_group)
+        form.addRow("BA2 target:", archive_target_combo)
         form.addRow(self.t("dst"), row_dst)
         form.addRow("", chk_root)
         form.addRow("", lbl_preview)
@@ -720,6 +1103,7 @@ class MainWindow(QMainWindow):
         self.cfg["last_src"] = src_dir
         self.cfg["last_dst"] = str(Path(out_path).parent)
         self.cfg["use_root"] = use_root
+        self.cfg["ba2_target"] = archive_target_combo.currentIndex()
         save_config(self.cfg)
 
         if dx10:
@@ -744,7 +1128,10 @@ class MainWindow(QMainWindow):
                     return
 
         c_on, c_lvl = self._selected_comp_params()
-        dx10_v3 = (self.dx10_ver_combo.currentIndex() == 1)
+        ba2_version = (2, 1, 8)[archive_target_combo.currentIndex()]
+        dx10_v3 = dx10 and ba2_version == 2 and self.dx10_ver_combo.currentIndex() == 1
+        if dx10_v3:
+            ba2_version = 3
         created_tmpl = self.t("created")
 
         def job(cb):
@@ -754,12 +1141,13 @@ class MainWindow(QMainWindow):
             if dx10:
                 ba2_core.create_ba2_dx10(
                     files, out_path, compress=c_on, progress=cb,
-                    path_sep="\\", comp_level=c_lvl, dx10_v3=dx10_v3
+                    path_sep="\\", comp_level=c_lvl, dx10_v3=dx10_v3,
+                    ba2_version=ba2_version
                 )
             else:
                 ba2_core.create_ba2(
                     files, out_path, compress=c_on, progress=cb,
-                    path_sep="\\", comp_level=c_lvl
+                    path_sep="\\", comp_level=c_lvl, ba2_version=ba2_version
                 )
             return created_tmpl.format(out_path)
 

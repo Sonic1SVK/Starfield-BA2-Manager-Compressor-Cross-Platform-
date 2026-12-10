@@ -45,10 +45,12 @@ class BA2Error(Exception):
 _BLOCK_BYTES = {70: 8, 71: 8, 72: 8, 73: 16, 74: 16, 75: 16, 76: 16, 77: 16, 78: 16,
                 79: 8, 80: 8, 81: 8, 82: 16, 83: 16, 84: 16, 94: 16, 95: 16, 96: 16,
                 97: 16, 98: 16, 99: 16}
-_BPP = {2: 128, 10: 64, 26: 32, 28: 32, 29: 32, 34: 32, 49: 16, 56: 16, 61: 8, 65: 8,
-        87: 32, 88: 32, 91: 32, 93: 32}
-_LEGACY_FOURCC = {b"DXT1": 71, b"DXT3": 74, b"DXT5": 77, b"ATI1": 80, b"BC4U": 80,
-                  b"BC4S": 81, b"ATI2": 83, b"BC5U": 83, b"BC5S": 84}
+_BPP = {2: 128, 10: 64, 24: 32, 26: 32, 28: 32, 29: 32, 34: 32, 35: 32,
+        41: 32, 49: 16, 54: 16, 56: 16, 61: 8, 65: 8, 67: 32, 85: 16,
+        86: 16, 87: 32, 88: 32, 89: 32, 91: 32, 93: 32}
+_LEGACY_FOURCC = {b"DXT1": 71, b"DXT2": 74, b"DXT3": 74, b"DXT4": 77, b"DXT5": 77,
+                  b"ATI1": 80, b"BC4U": 80, b"BC4S": 81, b"ATI2": 83,
+                  b"BC5U": 83, b"BC5S": 84}
 
 
 def mip_size(dxgi: int, w: int, h: int) -> int:
@@ -65,6 +67,8 @@ def mip_size(dxgi: int, w: int, h: int) -> int:
 _LEGACY_WRITE = {71: b"DXT1", 74: b"DXT3", 77: b"DXT5", 80: b"ATI1", 83: b"ATI2"}
 # nekomprimované: dxgi -> (pf_flags, bitcount, R, G, B, A)
 _LEGACY_RGB = {28: (0x41, 32, 0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000),
+               85: (0x40, 16, 0xF800, 0x07E0, 0x001F, 0),
+               86: (0x41, 16, 0x7C00, 0x03E0, 0x001F, 0x8000),
                87: (0x41, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000),
                88: (0x40, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0x00000000)}
 
@@ -104,7 +108,9 @@ def _dds_meta(data: bytes, label: str = ""):
     """Z hlavičky .dds vráti (meta, offset_pixelových_dát). Stačí prvých 148 bajtov."""
     if len(data) < 128 or data[:4] != b"DDS ":
         raise BA2Error(f"Neplatný DDS súbor: {label}")
-    _hs, flags, height, width, _p, _d, mips = struct.unpack_from("<7I", data, 4)
+    header_size, flags, height, width, _p, _d, mips = struct.unpack_from("<7I", data, 4)
+    if header_size != 124:
+        raise BA2Error(f"Neplatná veľkosť DDS hlavičky: {label}")
     pf_flags, fourcc = struct.unpack_from("<I4s", data, 80)
     bitcount, rmask = struct.unpack_from("<II", data, 88)
     caps2, = struct.unpack_from("<I", data, 112)
@@ -113,9 +119,11 @@ def _dds_meta(data: bytes, label: str = ""):
     if pf_flags & 4 and fourcc == b"DX10":
         if len(data) < 148:
             raise BA2Error(f"Neplatný DDS súbor: {label}")
-        dxgi, _dim, misc, arr = struct.unpack_from("<4I", data, 128)
+        dxgi, dimension, misc, arr = struct.unpack_from("<4I", data, 128)
         offset = 148
-        if arr > 1:
+        if dimension != 3:
+            raise BA2Error(f"Nepodporovaný rozmer DDS textúry: {label}")
+        if arr != 1:
             raise BA2Error(f"Textúrové polia (array) nie sú podporované: {label}")
         cubemap = cubemap or bool(misc & 4)
     elif pf_flags & 4:
@@ -126,6 +134,10 @@ def _dds_meta(data: bytes, label: str = ""):
         dxgi = 28 if rmask == 0xFF else 87
     elif bitcount == 8 and (pf_flags & (0x20000 | 0x40 | 0x2)):
         dxgi = 65 if (pf_flags & 0x2) and not (pf_flags & (0x20000 | 0x40)) else 61
+    elif pf_flags & 0x40 and bitcount == 16 and rmask == 0xF800:
+        dxgi = 85
+    elif pf_flags & 0x40 and bitcount == 16 and rmask == 0x7C00:
+        dxgi = 86
     elif bitcount == 16 and (pf_flags & (0x20000 | 0x40)):
         dxgi = 49
     else:
@@ -150,6 +162,25 @@ def parse_dds(data: bytes, label: str = ""):
             raise BA2Error(f"DDS súbor je neúplný: {label}")
         body = body[:expected]
     return meta, body
+
+
+def inspect_dds(data: bytes, label: str = "") -> dict:
+    """Validate a DDS header and report expected versus actual top-level surface data."""
+    meta, header_size = _dds_meta(data, label)
+    mip_sizes = [
+        mip_size(meta["dxgi"], max(1, meta["width"] >> level), max(1, meta["height"] >> level))
+        for level in range(meta["mips"])
+    ]
+    expected = sum(mip_sizes) * (6 if meta["tile"] & 1 else 1)
+    actual = len(data) - header_size
+    return {
+        "meta": meta,
+        "header_size": header_size,
+        "expected_data_size": expected,
+        "actual_data_size": actual,
+        "complete": bool(expected) and actual >= expected,
+        "trailing_data_size": max(0, actual - expected) if expected else 0,
+    }
 
 
 # Delenie textúry na chunky – zistené z reálneho Starfield archívu (Archive2):
@@ -228,7 +259,9 @@ class BA2Archive:
             self.version, = struct.unpack("<I", f.read(4))
             self.type = f.read(4).decode("ascii", "ignore")
             count, name_offset = struct.unpack("<IQ", f.read(12))
-            if self.version >= 2:
+            if self.version not in (1, 2, 3, 7, 8):
+                raise BA2Error(f"Nepodporovaná verzia BA2: {self.version}.")
+            if self.version in (2, 3):
                 f.read(8)
             if self.version == 3:
                 self.compression, = struct.unpack("<I", f.read(4))
@@ -445,6 +478,88 @@ def _pack(data: bytes, method, level: int = 6):
             return z, len(z), size
     return data, 0, size
 
+
+def compression_report(archive: "BA2Archive", entry: BA2Entry) -> dict:
+    """Measure stored data and test BA2-compatible codecs with lossless round trips."""
+    chunks = []
+    with open(archive.path, "rb") as f:
+        if entry.dx10:
+            for offset, packed, size, _start, _end in entry.chunks:
+                f.seek(offset)
+                stored = f.read(packed or size)
+                raw = archive._decompress(stored, packed, size)
+                if len(raw) != size:
+                    raise BA2Error(f"Neplatná veľkosť chunku DDS: {entry.name}")
+                chunks.append((raw, packed or size))
+            dds_data = build_dds_header(
+                entry.width, entry.height, entry.mips, entry.dxgi, bool(entry.tile & 1)
+            ) + b"".join(raw for raw, _stored in chunks)
+        else:
+            f.seek(entry.offset)
+            stored = f.read(entry.packed_size or entry.size)
+            raw = archive._decompress(stored, entry.packed_size, entry.size)
+            if len(raw) != entry.size:
+                raise BA2Error(f"Neplatná veľkosť súboru v archíve: {entry.name}")
+            chunks.append((raw, entry.packed_size or entry.size))
+            dds_data = raw
+
+    raw_size = sum(len(raw) for raw, _stored in chunks)
+    stored_size = sum(stored for _raw, stored in chunks)
+
+    def candidate_size(compressor, decompressor):
+        size = 0
+        for raw, _stored in chunks:
+            compressed = compressor(raw)
+            if len(compressed) < len(raw):
+                if decompressor(compressed, len(raw)) != raw:
+                    raise BA2Error("Kontrola spätného rozbalenia kompresie zlyhala.")
+                size += len(compressed)
+            else:
+                size += len(raw)
+        return size
+
+    candidates = {"Bez kompresie": raw_size}
+    for level in (1, 3, 6, 9):
+        candidates[f"ZLIB {level}"] = candidate_size(
+            lambda data, level=level: zlib.compress(data, level),
+            lambda data, _size: zlib.decompress(data),
+        )
+    if lz4_block is not None:
+        candidates["LZ4 Block"] = candidate_size(
+            lambda data: lz4_block.compress(data, mode="default", store_size=False),
+            lambda data, size: lz4_block.decompress(data, uncompressed_size=size),
+        )
+        for level in (6, 9):
+            candidates[f"LZ4 HC {level}"] = candidate_size(
+                lambda data, level=level: lz4_block.compress(
+                    data, mode="high_compression", compression=level, store_size=False
+                ),
+                lambda data, size: lz4_block.decompress(data, uncompressed_size=size),
+            )
+
+    dds_check = None
+    if entry.dx10 or entry.name.lower().endswith(".dds"):
+        dds_check = inspect_dds(dds_data, entry.name)
+        if entry.dx10:
+            meta = dds_check["meta"]
+            dds_check["matches_archive"] = (
+                meta["width"] == entry.width and meta["height"] == entry.height
+                and meta["mips"] == entry.mips and meta["dxgi"] == entry.dxgi
+            )
+        else:
+            dds_check["matches_archive"] = True
+
+    return {
+        "version": archive.version,
+        "archive_type": archive.type,
+        "codec": "LZ4 Block" if archive.version == 3 and archive.compression == 3 else "zlib",
+        "raw_size": raw_size,
+        "stored_size": stored_size,
+        "candidates": candidates,
+        "dds": dds_check,
+    }
+
+
 def _guarded(out_path, fn):
     try:
         return fn()
@@ -462,15 +577,19 @@ def _name_table(out, names, sep=PATH_SEP):
         out.write(struct.pack("<H", len(nb)) + nb)
 
 
-def _write_gnrl(out_path, items, total, compress, progress, path_sep=PATH_SEP, comp_level: int = 6):
+def _write_gnrl(out_path, items, total, compress, progress, path_sep=PATH_SEP,
+                comp_level: int = 6, ba2_version: int = 2):
     if total == 0:
         raise BA2Error("Žiadne súbory na zabalenie.")
+    if ba2_version not in (1, 2, 7, 8):
+        raise BA2Error(f"Verzia BA2 {ba2_version} nie je podporovaná pre GNRL.")
     _check_sep(path_sep)
     method = _method(compress, "GNRL")
+    header_size = 32 if ba2_version == 2 else 24
     def run():
         records = []
         with open(out_path, "wb") as out:
-            out.write(b"\0" * (32 + 36 * total))
+            out.write(b"\0" * (header_size + 36 * total))
             for n, (name, data) in enumerate(items, 1):
                 stored, h, ext, dh = _name_fields(name)
                 fm = None if _is_uncompressed_file(stored) else method
@@ -482,18 +601,25 @@ def _write_gnrl(out_path, items, total, compress, progress, path_sep=PATH_SEP, c
             name_offset = out.tell()
             _name_table(out, [r[6] for r in records], path_sep)
             out.seek(0)
-            out.write(b"BTDX" + struct.pack("<I", 2) + b"GNRL" + struct.pack("<IQQ", len(records), name_offset, 1))
+            out.write(b"BTDX" + struct.pack("<I", ba2_version) + b"GNRL"
+                      + struct.pack("<IQ", len(records), name_offset))
+            if ba2_version == 2:
+                out.write(struct.pack("<Q", 1))
             for h, ext, dh, off, packed, size, _ in records:
                 out.write(struct.pack("<I4sIIQIII", h, ext, dh, 0x00100100, off, packed, size, 0xBAADF00D))
         return len(records)
     return _guarded(out_path, run)
 
-def _write_dx10(out_path, items, nchunks, compress, progress, path_sep=PATH_SEP, comp_level: int = 6, dx10_v3: bool = False):
+def _write_dx10(out_path, items, nchunks, compress, progress, path_sep=PATH_SEP,
+                comp_level: int = 6, ba2_version: int = 2):
     total = len(nchunks)
     if total == 0:
         raise BA2Error("Žiadne súbory na zabalenie.")
+    if ba2_version not in (1, 2, 3, 7, 8):
+        raise BA2Error(f"Nepodporovaná verzia BA2: {ba2_version}.")
     _check_sep(path_sep)
-    head = 36 if dx10_v3 else 32
+    dx10_v3 = ba2_version == 3
+    head = 24 + (8 if ba2_version == 2 else 12 if dx10_v3 else 0)
     method = _method(compress, "DX10", dx10_v3=dx10_v3)
     def run():
         records = []
@@ -511,10 +637,12 @@ def _write_dx10(out_path, items, nchunks, compress, progress, path_sep=PATH_SEP,
             name_offset = out.tell()
             _name_table(out, [r[4] for r in records], path_sep)
             out.seek(0)
-            if dx10_v3:
-                out.write(b"BTDX" + struct.pack("<I", 3) + b"DX10" + struct.pack("<IQQI", len(records), name_offset, 1, 3))
-            else:
-                out.write(b"BTDX" + struct.pack("<I", 2) + b"DX10" + struct.pack("<IQQ", len(records), name_offset, 1))
+            out.write(b"BTDX" + struct.pack("<I", ba2_version) + b"DX10"
+                      + struct.pack("<IQ", len(records), name_offset))
+            if ba2_version == 2:
+                out.write(struct.pack("<Q", 1))
+            elif dx10_v3:
+                out.write(struct.pack("<QI", 1, 3))
             for h, dh, m, outc, _ in records:
                 out.write(struct.pack("<I4sI", h, b"dds\0", dh))
                 out.write(struct.pack("<BBHHHBBH", 0, len(outc), 24, m["height"], m["width"], m["mips"], m["dxgi"], m["tile"]))
@@ -523,14 +651,18 @@ def _write_dx10(out_path, items, nchunks, compress, progress, path_sep=PATH_SEP,
         return len(records)
     return _guarded(out_path, run)
 
-def create_ba2(files, out_path: str, compress: bool = False, progress: Progress = None, path_sep: str = PATH_SEP, comp_level: int = 6) -> int:
-    non_dds = [(a, r) for a, r in files if not r.lower().endswith(".dds")]
-    if not non_dds:
-        raise BA2Error("Priečinok obsahuje iba .dds textúry — použite Create BA2 (DX10).")
+def create_ba2(files, out_path: str, compress: bool = False, progress: Progress = None,
+               path_sep: str = PATH_SEP, comp_level: int = 6, ba2_version: int = 2) -> int:
+    out_real = os.path.realpath(out_path)
+    # GNRL stores DDS files as regular files; skip nested BA2 archives and the output itself.
+    picked = [(a, r) for a, r in files
+              if not r.lower().endswith(".ba2") and os.path.realpath(a) != out_real]
+    if not picked:
+        raise BA2Error("Žiadne súbory na zabalenie.")
     def items():
-        for abs_path, rel in non_dds:
+        for abs_path, rel in picked:
             with open(abs_path, "rb") as sf: yield rel, sf.read()
-    return _write_gnrl(out_path, items(), len(non_dds), compress, progress, path_sep, comp_level)
+    return _write_gnrl(out_path, items(), len(picked), compress, progress, path_sep, comp_level, ba2_version)
 
 def inspect_dx10_warnings(files) -> list:
     """Vráti zoznam varovaní (non-DDS súbory alebo neoficiálne 8/16-bit DDS formáty)."""
@@ -546,11 +678,18 @@ def inspect_dx10_warnings(files) -> list:
                 warns.append(f"• Neštandardný uncompressed DDS formát (DXGI {meta['dxgi']}): {rel}")
     return warns
 
-def create_ba2_dx10(files, out_path: str, compress: bool = False, progress: Progress = None, path_sep: str = PATH_SEP, comp_level: int = 6, dx10_v3: bool = False) -> int:
+def create_ba2_dx10(files, out_path: str, compress: bool = False, progress: Progress = None,
+                    path_sep: str = PATH_SEP, comp_level: int = 6, dx10_v3: bool = False,
+                    ba2_version: int = 2) -> int:
+    if dx10_v3:
+        ba2_version = 3
     dds_files = [(a, r) for a, r in files if r.lower().endswith(".dds")]
     if not dds_files:
         raise BA2Error("V priečinku sa nenašli žiadne .dds textúry.")
-    plans = [len(chunk_plan(_dds_meta(open(a, 'rb').read(148), r)[0])) for a, r in dds_files]
+    plans = []
+    for abs_path, rel in dds_files:
+        with open(abs_path, "rb") as sf:
+            plans.append(len(chunk_plan(_dds_meta(sf.read(148), rel)[0])))
     def items():
         for abs_path, rel in dds_files:
             with open(abs_path, "rb") as sf: meta, body = parse_dds(sf.read(), rel)
@@ -558,23 +697,34 @@ def create_ba2_dx10(files, out_path: str, compress: bool = False, progress: Prog
             for s, e, size in chunk_plan(meta):
                 chunks.append((s, e, body[pos:pos + size])); pos += size
             yield rel, meta, chunks
-    return _write_dx10(out_path, items(), plans, compress, progress, path_sep, comp_level, dx10_v3)
+    return _write_dx10(out_path, items(), plans, compress, progress, path_sep, comp_level, ba2_version)
 
-def repack_ba2(archive: "BA2Archive", entries, out_path: str, compress: bool = False, progress: Progress = None, path_sep: str = PATH_SEP, comp_level: int = 6, dx10_v3: bool = False) -> int:
+def repack_ba2(archive: "BA2Archive", entries, out_path: str, compress: bool = False,
+               progress: Progress = None, path_sep: str = PATH_SEP, comp_level: int = 6,
+               dx10_v3: bool = False, ba2_version: Optional[int] = None) -> int:
     if os.path.realpath(out_path) == os.path.realpath(archive.path):
         raise BA2Error("Výstupný súbor sa musí líšiť od otvoreného archívu.")
     entries = list(entries)
+    if dx10_v3:
+        ba2_version = 3
+    elif ba2_version is None:
+        ba2_version = archive.version if archive.version in (1, 2, 3, 7, 8) else 2
     if archive.type == "GNRL":
         def items():
             with open(archive.path, "rb") as f:
                 for e in entries: yield e.name, archive.read_entry(f, e)
-        return _write_gnrl(out_path, items(), len(entries), compress, progress, path_sep, comp_level)
+        return _write_gnrl(out_path, items(), len(entries), compress, progress, path_sep,
+                           comp_level, ba2_version)
     def items_dx():
         with open(archive.path, "rb") as f:
             for e in entries:
-                chunks = [(s, en, archive._decompress(f.seek(off) or f.read(packed or size), packed, size)) for off, packed, size, s, en in e.chunks]
+                chunks = []
+                for off, packed, size, s, en in e.chunks:
+                    f.seek(off)
+                    chunks.append((s, en, archive._decompress(f.read(packed or size), packed, size)))
                 yield e.name, {"width": e.width, "height": e.height, "mips": e.mips, "dxgi": e.dxgi, "tile": e.tile}, chunks
-    return _write_dx10(out_path, items_dx(), [len(e.chunks) for e in entries], compress, progress, path_sep, comp_level, dx10_v3)
+    return _write_dx10(out_path, items_dx(), [len(e.chunks) for e in entries], compress,
+                       progress, path_sep, comp_level, ba2_version)
 
 # ---------------------------------------------------------------- ZIP
 def _zip_name(name: str, sep: str = PATH_SEP) -> str:

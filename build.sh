@@ -6,5 +6,7 @@ pyinstaller --noconfirm --onefile --windowed \
   --hidden-import "ba2_audio" \
   --hidden-import "ba2_lang" \
   --hidden-import "lz4.block" \
+  --hidden-import "texture2ddecoder" \
+  --hidden-import "ispc_texcomp" \
   ba2_gui.py
 echo "Build complete: dist/Starfield-BA2-Manager"
