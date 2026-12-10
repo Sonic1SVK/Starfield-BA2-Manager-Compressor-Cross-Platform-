@@ -475,6 +475,26 @@ _EXTRA4 = {
 "zh": ["路径分隔符："], "ja": ["パス区切り文字："], "ko": ["경로 구분자:"],
 }
 
+_EXTRA5_KEYS = ["file_browser", "archive_contents", "folders", "ba2_target"]
+
+_EXTRA5 = {
+"en": ["File Browser", "Archive Contents", "Folders", "BA2 target:"],
+"sk": ["Prehliadač súborov", "Obsah archívu", "Priečinky", "Cieľový BA2 archív:"],
+"cs": ["Prohlížeč souborů", "Obsah archivu", "Složky", "Cílový archiv BA2:"],
+"pl": ["Przeglądarka plików", "Zawartość archiwum", "Foldery", "Docelowe archiwum BA2:"],
+"de": ["Dateibrowser", "Archivinhalt", "Ordner", "BA2-Zielarchiv:"],
+"fr": ["Explorateur de fichiers", "Contenu de l’archive", "Dossiers", "Archive BA2 cible :"],
+"es": ["Explorador de archivos", "Contenido del archivo", "Carpetas", "BA2 de destino:"],
+"pt": ["Navegador de arquivos", "Conteúdo do arquivo", "Pastas", "BA2 de destino:"],
+"it": ["Esplora file", "Contenuto dell'archivio", "Cartelle", "Archivio BA2 di destinazione:"],
+"ru": ["Проводник файлов", "Содержимое архива", "Папки", "Целевой архив BA2:"],
+"uk": ["Оглядач файлів", "Вміст архіву", "Теки", "Цільовий архів BA2:"],
+"tr": ["Dosya Tarayıcısı", "Arşiv İçeriği", "Klasörler", "Hedef BA2 arşivi:"],
+"zh": ["文件浏览器", "归档内容", "文件夹", "目标 BA2 归档："],
+"ja": ["ファイルブラウザー", "アーカイブの内容", "フォルダー", "出力先 BA2："],
+"ko": ["파일 브라우저", "아카이브 내용", "폴더", "대상 BA2:"],
+}
+
 TRANSLATIONS = {}
 for _code, _vals in _RAW.items():
     assert len(_vals) == len(_KEYS), (_code, len(_vals), len(_KEYS))
@@ -482,8 +502,11 @@ for _code, _vals in _RAW.items():
     assert len(_EXTRA2[_code]) == len(_EXTRA2_KEYS), (_code, len(_EXTRA2[_code]))
     assert len(_EXTRA3[_code]) == len(_EXTRA3_KEYS), (_code, len(_EXTRA3[_code]))
     assert len(_EXTRA4[_code]) == len(_EXTRA4_KEYS), (_code, len(_EXTRA4[_code]))
-    TRANSLATIONS[_code] = dict(zip(_KEYS + _EXTRA_KEYS + _EXTRA2_KEYS + _EXTRA3_KEYS + _EXTRA4_KEYS,
-                                   _vals + _EXTRA[_code] + _EXTRA2[_code] + _EXTRA3[_code] + _EXTRA4[_code]))
+    assert len(_EXTRA5[_code]) == len(_EXTRA5_KEYS), (_code, len(_EXTRA5[_code]))
+    TRANSLATIONS[_code] = dict(zip(
+        _KEYS + _EXTRA_KEYS + _EXTRA2_KEYS + _EXTRA3_KEYS + _EXTRA4_KEYS + _EXTRA5_KEYS,
+        _vals + _EXTRA[_code] + _EXTRA2[_code] + _EXTRA3[_code] + _EXTRA4[_code] + _EXTRA5[_code]
+    ))
 
 
 def get(code: str) -> dict:

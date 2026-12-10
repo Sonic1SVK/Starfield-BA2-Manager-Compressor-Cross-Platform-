@@ -18,8 +18,6 @@ modules:
     buildsystem: simple
     build-commands:
       - install -Dm755 vgmstream-cli ${FLATPAK_DEST}/bin/vgmstream-cli
-      - install -d ${FLATPAK_DEST}/lib
-      - cp -a *.so* ${FLATPAK_DEST}/lib/
     sources:
       - type: archive
         url: https://github.com/vgmstream/vgmstream/releases/download/r2168/vgmstream-linux.zip

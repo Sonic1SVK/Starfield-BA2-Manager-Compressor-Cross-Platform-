@@ -231,7 +231,7 @@ class MainWindow(QMainWindow):
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
-        self.fs_group = QGroupBox("File Browser")
+        self.fs_group = QGroupBox(self.t("file_browser"))
         fs_layout = QVBoxLayout(self.fs_group)
         self.fs_model = QFileSystemModel()
         start_dir = self.cfg.get("dir_open") or self.cfg.get("last_archive") or str(Path.home())
@@ -255,7 +255,7 @@ class MainWindow(QMainWindow):
         fs_layout.addWidget(self.fs_tree)
         splitter.addWidget(self.fs_group)
 
-        self.archive_group = QGroupBox("Archive Contents")
+        self.archive_group = QGroupBox(self.t("archive_contents"))
         archive_layout = QVBoxLayout(self.archive_group)
         self.archive_tree = QTreeWidget()
         self.archive_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -295,6 +295,8 @@ class MainWindow(QMainWindow):
         self._apply_translations()
 
     def _apply_translations(self):
+        self.fs_group.setTitle(self.t("file_browser"))
+        self.archive_group.setTitle(self.t("archive_contents"))
         if self.current_archive:
             arc = self.current_archive
             self.setWindowTitle(f"{self.t('title')} — {Path(arc.path).name} [{arc.type} v{arc.version}]")
@@ -1087,11 +1089,11 @@ class MainWindow(QMainWindow):
         update_preview()
 
         form.addRow(self.t("src"), row_src)
-        folder_group = QGroupBox("Folders")
+        folder_group = QGroupBox(self.t("folders"))
         folder_layout = QVBoxLayout(folder_group)
         folder_layout.addWidget(source_tree)
         form.addRow(folder_group)
-        form.addRow("BA2 target:", archive_target_combo)
+        form.addRow(self.t("ba2_target"), archive_target_combo)
         form.addRow(self.t("dst"), row_dst)
         form.addRow("", chk_root)
         form.addRow("", lbl_preview)

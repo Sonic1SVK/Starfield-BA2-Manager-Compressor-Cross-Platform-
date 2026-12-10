@@ -66,6 +66,9 @@ with tempfile.TemporaryDirectory() as tmp:
     win.dx10_ver_combo.setCurrentIndex(0)  # DX10 v2 (zlib)
     app.processEvents()
     assert "Kompresia:" in win.lbl_comp.text()
+    sk_labels = ba2_gui.ba2_lang.get("sk")
+    assert win.fs_group.title() == sk_labels["file_browser"]
+    assert win.archive_group.title() == sk_labels["archive_contents"]
     print("[GUI OK] 1/6 Jazyk SK + roletka Kompresia lvl 9 + DX10 v2")
 
     # 2. Simulacia kliknutia na 'Vytvorit BA2 (GNRL)' a vyplnenie dialogu
@@ -80,6 +83,14 @@ with tempfile.TemporaryDirectory() as tmp:
                 tree = dlg.findChild(ba2_gui.QTreeView)
                 assert tree is not None
                 assert tree.rootIndex().isValid(), "Folder tree has no valid platform root"
+                assert any(
+                    group.title() == sk_labels["folders"]
+                    for group in dlg.findChildren(ba2_gui.QGroupBox)
+                )
+                assert any(
+                    label.text() == sk_labels["ba2_target"]
+                    for label in dlg.findChildren(ba2_gui.QLabel)
+                )
                 assert dlg.width() >= 820
                 assert tree.model().filter() & ba2_gui.QDir.Filter.Hidden
                 if os.name != "nt":

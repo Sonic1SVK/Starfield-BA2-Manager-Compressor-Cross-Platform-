@@ -77,6 +77,8 @@ class TestBA2Manager(unittest.TestCase):
         for code in ba2_lang.NAMES:
             tr = ba2_lang.get(code)
             self.assertEqual(set(tr.keys()), set(en.keys()), f"Chýbajúce kľúče v jazyku: {code}")
+            for key in ("file_browser", "archive_contents", "folders", "ba2_target"):
+                self.assertTrue(ba2_lang.TRANSLATIONS[code][key], f"Prázdny preklad {key}: {code}")
 
     def test_config_persists_to_a_packaged_user_directory(self):
         original_config_file = ba2_gui.CONFIG_FILE
