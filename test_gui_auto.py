@@ -51,23 +51,30 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 2. Simulacia kliknutia na 'Vytvorit BA2 (GNRL)' a vyplnenie dialogu
     gnrl_out = os.path.join(tmp, "AutoTest - Main.ba2")
+    gnrl_dialog_errors = []
+
     def fill_gnrl_dialog():
         dlg = app.activeModalWidget()
         if isinstance(dlg, QDialog):
-            edits = dlg.findChildren(ba2_gui.QLineEdit)
-            tree = dlg.findChild(ba2_gui.QTreeView)
-            assert tree is not None
-            assert dlg.width() >= 820
-            assert tree.model().filter() & ba2_gui.QDir.Filter.Hidden
-            tree.setCurrentIndex(tree.model().index(src))
-            assert os.path.normcase(os.path.normpath(edits[0].text())) == os.path.normcase(
-                os.path.normpath(src)
-            )
-            edits[0].setText(src)
-            edits[1].setText(gnrl_out)
-            dlg.accept()
+            try:
+                edits = dlg.findChildren(ba2_gui.QLineEdit)
+                tree = dlg.findChild(ba2_gui.QTreeView)
+                assert tree is not None
+                assert dlg.width() >= 820
+                assert tree.model().filter() & ba2_gui.QDir.Filter.Hidden
+                tree.setCurrentIndex(tree.model().index(src))
+                assert os.path.normcase(os.path.normpath(edits[0].text())) == os.path.normcase(
+                    os.path.normpath(src)
+                )
+                edits[0].setText(src)
+                edits[1].setText(gnrl_out)
+                dlg.accept()
+            except Exception as error:
+                gnrl_dialog_errors.append(error)
+                dlg.reject()
     QTimer.singleShot(100, fill_gnrl_dialog)
     QTest.mouseClick(win.btn_create_gnrl, Qt.MouseButton.LeftButton)
+    assert not gnrl_dialog_errors, f"Source-folder dialog failed: {gnrl_dialog_errors}"
     wait_worker(win)
     assert os.path.exists(gnrl_out)
     print("[GUI OK] 2/6 Klik na Create BA2 (GNRL) -> zabaleny archív")
