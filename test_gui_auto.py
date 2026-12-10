@@ -47,6 +47,18 @@ with tempfile.TemporaryDirectory() as tmp:
         win.fs_model.filePath(win.fs_tree.rootIndex())
     )) == os.path.normcase(os.path.normpath(ba2_gui.QDir.rootPath()))
     assert win.fs_model.filter() & ba2_gui.QDir.Filter.AllDirs
+    assert win.fs_tree.rootIsDecorated() and win.fs_tree.itemsExpandable()
+    root_index = win.fs_tree.rootIndex()
+    deadline = time.monotonic() + 5
+    while win.fs_model.rowCount(root_index) == 0 and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.02)
+    root_dirs = [
+        win.fs_model.fileName(win.fs_model.index(row, 0, root_index))
+        for row in range(win.fs_model.rowCount(root_index))
+        if win.fs_model.isDir(win.fs_model.index(row, 0, root_index))
+    ]
+    assert root_dirs, f"Filesystem root has no visible directory nodes: {root_dirs}"
     browser_root = win.fs_model.setRootPath(tmp)
     win.fs_tree.setRootIndex(browser_root)
     deadline = time.monotonic() + 5

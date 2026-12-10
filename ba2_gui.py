@@ -245,6 +245,8 @@ class MainWindow(QMainWindow):
         self.fs_tree = QTreeView()
         self.fs_tree.setModel(self.fs_model)
         self.fs_tree.setRootIndex(self.fs_model.index(source_root))
+        self.fs_tree.setRootIsDecorated(True)
+        self.fs_tree.setItemsExpandable(True)
         self._expand_fs_path(start_dir)
         self.fs_tree.setHeaderHidden(True)
         for col in range(1, self.fs_model.columnCount()):
