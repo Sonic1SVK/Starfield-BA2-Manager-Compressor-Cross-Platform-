@@ -60,7 +60,9 @@ with tempfile.TemporaryDirectory() as tmp:
             assert dlg.width() >= 820
             assert tree.model().filter() & ba2_gui.QDir.Filter.Hidden
             tree.setCurrentIndex(tree.model().index(src))
-            assert edits[0].text() == src
+            assert os.path.normcase(os.path.normpath(edits[0].text())) == os.path.normcase(
+                os.path.normpath(src)
+            )
             edits[0].setText(src)
             edits[1].setText(gnrl_out)
             dlg.accept()
