@@ -41,6 +41,25 @@ with tempfile.TemporaryDirectory() as tmp:
     win.show()
     app.processEvents()
 
+    assert win.fs_model.rootPath() == ba2_gui.QDir.rootPath()
+    assert win.fs_tree.rootIndex().isValid()
+    assert os.path.normcase(os.path.normpath(
+        win.fs_model.filePath(win.fs_tree.rootIndex())
+    )) == os.path.normcase(os.path.normpath(ba2_gui.QDir.rootPath()))
+    assert win.fs_model.filter() & ba2_gui.QDir.Filter.AllDirs
+    browser_root = win.fs_model.setRootPath(tmp)
+    win.fs_tree.setRootIndex(browser_root)
+    deadline = time.monotonic() + 5
+    while win.fs_model.rowCount(browser_root) == 0 and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.02)
+    visible_dirs = [
+        win.fs_model.fileName(win.fs_model.index(row, 0, browser_root))
+        for row in range(win.fs_model.rowCount(browser_root))
+        if win.fs_model.isDir(win.fs_model.index(row, 0, browser_root))
+    ]
+    assert "mod_src" in visible_dirs, f"Folder tree did not show directories: {visible_dirs}"
+
     # 1. Prepnutie jazyka na SK a urovne kompresie na lvl 9 (index 4)
     win._switch_language("sk")
     win.comp_level_combo.setCurrentIndex(4)
@@ -60,6 +79,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 edits = dlg.findChildren(ba2_gui.QLineEdit)
                 tree = dlg.findChild(ba2_gui.QTreeView)
                 assert tree is not None
+                assert tree.rootIndex().isValid(), "Folder tree has no valid platform root"
                 assert dlg.width() >= 820
                 assert tree.model().filter() & ba2_gui.QDir.Filter.Hidden
                 if os.name != "nt":

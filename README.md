@@ -8,6 +8,8 @@ Cross-platform GUI & CLI utility for Bethesda `.ba2` archives (`GNRL` and `DX10`
 Pre-built standalone packages are available on the **[Releases page](../../releases/latest)**:
 - **Windows:** `Starfield-BA2-Manager-Windows-x64.zip` (includes bundled `vgmstream-cli.exe` for `.wem` audio).
 - **Linux:** `Starfield-BA2-Manager-Linux-x64.tar.gz`.
+- **Linux AppImage:** `Starfield-BA2-Manager-x86_64.AppImage`.
+- **Linux Flatpak:** `Starfield-BA2-Manager-x86_64.flatpak` (install with `flatpak install --user ./Starfield-BA2-Manager-x86_64.flatpak`).
 
 ## Key Features
 - **BA2 Support:** Parse, extract, repack, and create archives for Fallout 4/76 (v1), Fallout 4 Next-Gen (v8), and Starfield (v2/v3).

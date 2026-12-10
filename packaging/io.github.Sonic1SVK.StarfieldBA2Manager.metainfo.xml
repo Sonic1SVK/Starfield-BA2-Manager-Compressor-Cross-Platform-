@@ -21,11 +21,11 @@
   <screenshots>
     <screenshot type="default">
       <caption>Starfield BA2 Manager main window</caption>
-      <image>https://github.com/raw/main/GUI.png</image>
+      <image>https://raw.githubusercontent.com/Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-/main/GUI.png</image>
     </screenshot>
   </screenshots>
-  <url type="homepage">https://github.com</url>
-  <url type="bugtracker">https://github.com/issues</url>
+  <url type="homepage">https://github.com/Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-</url>
+  <url type="bugtracker">https://github.com/Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-/issues</url>
   <releases>
     <release version="2.1.0" date="2026-11-30">
       <description>

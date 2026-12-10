@@ -27,7 +27,9 @@ import ba2_core
 import ba2_audio
 import ba2_lang
 
-CONFIG_FILE = Path(__file__).parent / "ba2_gui.cfg"
+CONFIG_FILE = Path(os.environ.get(
+    "BA2_GUI_CONFIG_FILE", Path(__file__).parent / "ba2_gui.cfg"
+))
 
 
 def load_config() -> dict:
@@ -42,6 +44,7 @@ def load_config() -> dict:
 
 def save_config(cfg: dict):
     try:
+        CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
         with open(CONFIG_FILE, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2, ensure_ascii=False)
     except Exception:
@@ -232,7 +235,8 @@ class MainWindow(QMainWindow):
         fs_layout = QVBoxLayout(self.fs_group)
         self.fs_model = QFileSystemModel()
         start_dir = self.cfg.get("dir_open") or self.cfg.get("last_archive") or str(Path.home())
-        self.fs_model.setRootPath("/")
+        source_root = QDir.rootPath()
+        self.fs_model.setRootPath(source_root)
         self.fs_model.setFilter(
             QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot
             | QDir.Filter.Hidden | QDir.Filter.System
@@ -240,9 +244,8 @@ class MainWindow(QMainWindow):
 
         self.fs_tree = QTreeView()
         self.fs_tree.setModel(self.fs_model)
-        self.fs_tree.setRootIndex(self.fs_model.index("/"))
-        self.fs_tree.scrollTo(self.fs_model.index(start_dir))
-        self.fs_tree.expand(self.fs_model.index(start_dir))
+        self.fs_tree.setRootIndex(self.fs_model.index(source_root))
+        self._expand_fs_path(start_dir)
         self.fs_tree.setHeaderHidden(True)
         for col in range(1, self.fs_model.columnCount()):
             self.fs_tree.hideColumn(col)
@@ -362,6 +365,20 @@ class MainWindow(QMainWindow):
         self.cfg["also_zip"] = self.also_zip_cb.isChecked()
         save_config(self.cfg)
 
+    def _expand_fs_path(self, path: str):
+        target = Path(path).expanduser()
+        if not target.is_dir():
+            target = target.parent
+
+        for directory in reversed((target, *target.parents)):
+            index = self.fs_model.index(str(directory))
+            if index.isValid():
+                self.fs_tree.expand(index)
+
+        target_index = self.fs_model.index(str(target))
+        if target_index.isValid():
+            self.fs_tree.scrollTo(target_index)
+
     # ── File Browser Context Menu ─────────────────────────────
 
     def _on_fs_context_menu(self, pos):
@@ -446,8 +463,7 @@ class MainWindow(QMainWindow):
         self.current_archive = arc
         parent_dir = str(Path(path).parent)
         self.cfg["last_archive"] = parent_dir
-        self.fs_tree.scrollTo(self.fs_model.index(parent_dir))
-        self.fs_tree.expand(self.fs_model.index(parent_dir))
+        self._expand_fs_path(parent_dir)
         self._add_to_recent_files(path)
 
         self.setWindowTitle(f"{self.t('title')} — {Path(path).name} [{arc.type} v{arc.version}]")
@@ -996,15 +1012,16 @@ class MainWindow(QMainWindow):
         row_src.addWidget(src_edit, 1)
         row_src.addWidget(btn_src)
 
+        source_root = QDir.rootPath()
         source_model = QFileSystemModel(dlg)
-        source_model.setRootPath("/")
+        source_model.setRootPath(source_root)
         source_model.setFilter(
             QDir.Filter.AllDirs | QDir.Filter.NoDotAndDotDot
             | QDir.Filter.Hidden | QDir.Filter.System
         )
         source_tree = QTreeView()
         source_tree.setModel(source_model)
-        source_tree.setRootIndex(source_model.index("/"))
+        source_tree.setRootIndex(source_model.index(source_root))
         source_tree.setHeaderHidden(True)
         source_tree.setMinimumHeight(320)
         for col in range(1, source_model.columnCount()):

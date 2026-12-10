@@ -9,6 +9,7 @@ import struct
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -76,6 +77,16 @@ class TestBA2Manager(unittest.TestCase):
         for code in ba2_lang.NAMES:
             tr = ba2_lang.get(code)
             self.assertEqual(set(tr.keys()), set(en.keys()), f"Chýbajúce kľúče v jazyku: {code}")
+
+    def test_config_persists_to_a_packaged_user_directory(self):
+        original_config_file = ba2_gui.CONFIG_FILE
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                ba2_gui.CONFIG_FILE = Path(temp_dir) / "settings" / "ba2_gui.cfg"
+                ba2_gui.save_config({"language": "sk"})
+                self.assertEqual(ba2_gui.load_config(), {"language": "sk"})
+        finally:
+            ba2_gui.CONFIG_FILE = original_config_file
 
     def test_02_gnrl_extract_create_repack_zip(self):
         r"""GNRL: extrakcia, SHA-256 zhoda, tvorba BA2 (\), repack (\) a ZIP (/)."""
