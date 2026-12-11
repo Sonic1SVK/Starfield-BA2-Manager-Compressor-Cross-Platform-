@@ -495,9 +495,13 @@ class MainWindow(QMainWindow):
         act_paste = menu.addAction("📥 Vložiť / Paste") if self._clipboard_path else None
         menu.addSeparator()
         act_add_ba2 = None
+        act_new_gnrl = None
+        act_new_dx10 = None
         if index.isValid():
             act_add_ba2 = menu.addAction("➕ Pridať do otvoreného BA2 / Add to open BA2…")
             act_add_ba2.setEnabled(self.current_archive is not None)
+            act_new_gnrl = menu.addAction("📦 Vytvoriť BA2 (GNRL)...")
+            act_new_dx10 = menu.addAction("🖼️ Vytvoriť BA2 (DX10)...")
             menu.addSeparator()
         act_open_fm = menu.addAction("🗂️ Otvoriť v správcovi súborov")
 
@@ -548,6 +552,12 @@ class MainWindow(QMainWindow):
             if target_path not in selected:
                 selected = [target_path]
             self.add_paths_to_archive(selected)
+        elif act_new_gnrl and chosen == act_new_gnrl:
+            self.cfg["last_src"] = base_dir
+            self.create_archive(dx10=False)
+        elif act_new_dx10 and chosen == act_new_dx10:
+            self.cfg["last_src"] = base_dir
+            self.create_archive(dx10=True)
         elif chosen == act_open_fm:
             self._open_in_file_manager(target_path, base_dir)
 
