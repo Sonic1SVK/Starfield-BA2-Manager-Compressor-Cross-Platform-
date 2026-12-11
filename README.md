@@ -4,7 +4,7 @@ Cross-platform GUI & CLI utility for Bethesda `.ba2` archives (`GNRL` and `DX10`
 
 ![Starfield BA2 Manager Screenshot](GUI.png)
 
-## Downloads (Standalone v2.0.0)
+## Downloads (Standalone v2.3.0)
 Pre-built standalone packages are available on the **[Releases page](../../releases/latest)**:
 - **Windows:** `Starfield-BA2-Manager-Windows-x64.zip` (includes bundled `vgmstream-cli.exe` for `.wem` audio).
 - **Linux:** `Starfield-BA2-Manager-Linux-x64.tar.gz`.

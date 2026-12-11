@@ -2,6 +2,18 @@
 
 All notable changes to **Starfield BA2 Manager** will be documented in this file.
 
+## - 2026-12-11
+
+### Added
+- **Folder Tree View & Navigation** in the archive browser
+- **Flatpak Packaging & Metadata Composer** (`build_flatpak.sh` and desktop integration files)
+- **Expanded Linux Binary Support** (built on Ubuntu 22.04 with native desktop packages)
+
+### Changed & Fixed
+- **DX10 Source Format Preservation** when inspecting and testing repository archives
+- **Localized Browser Labels** across supported languages
+- **Directory Browsing Fixes** and **UTF-8 Encoding** for cross-platform GUI test logs
+
 ## - 2026-11-30
 
 ### Added
