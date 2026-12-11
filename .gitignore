@@ -10,3 +10,4 @@ vgmstream-cli.exe
 venv/
 build/
 dist/
+*.ba2
