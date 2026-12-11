@@ -43,9 +43,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     assert win.fs_model.rootPath() == ("" if os.name == "nt" else ba2_gui.QDir.rootPath())
     assert (not win.fs_tree.rootIndex().isValid() if os.name == "nt" else win.fs_tree.rootIndex().isValid())
-    assert os.path.normcase(os.path.normpath(
-        win.fs_model.filePath(win.fs_tree.rootIndex())
-    )) == os.path.normcase(os.path.normpath(ba2_gui.QDir.rootPath()))
+    assert win.fs_model.filePath(win.fs_tree.rootIndex()) == "" if os.name == "nt" else os.path.normcase(os.path.normpath(win.fs_model.filePath(win.fs_tree.rootIndex()))) == os.path.normcase(os.path.normpath(ba2_gui.QDir.rootPath()))
     assert win.fs_model.filter() & ba2_gui.QDir.Filter.AllDirs
     assert win.fs_tree.rootIsDecorated() and win.fs_tree.itemsExpandable()
     root_index = win.fs_tree.rootIndex()
