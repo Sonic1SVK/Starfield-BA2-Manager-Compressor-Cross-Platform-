@@ -303,7 +303,7 @@ class MainWindow(QMainWindow):
         fs_layout = QVBoxLayout(self.fs_group)
         self.fs_model = QFileSystemModel()
         start_dir = self.cfg.get("dir_open") or self.cfg.get("last_archive") or str(Path.home())
-        source_root = QDir.rootPath()
+        source_root = "" if os.name == "nt" else QDir.rootPath()
         self.fs_model.setRootPath(source_root)
         self.fs_model.setFilter(
             QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot
@@ -1330,7 +1330,7 @@ class MainWindow(QMainWindow):
         row_src.addWidget(src_edit, 1)
         row_src.addWidget(btn_src)
 
-        source_root = QDir.rootPath()
+        source_root = "" if os.name == "nt" else QDir.rootPath()
         source_model = QFileSystemModel(dlg)
         source_model.setRootPath(source_root)
         source_model.setFilter(
