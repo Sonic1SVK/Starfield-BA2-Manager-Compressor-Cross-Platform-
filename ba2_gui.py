@@ -556,10 +556,11 @@ class MainWindow(QMainWindow):
         """Cross-platform otvorenie správcu súborov (predtým xdg-open => pád na Windows)."""
         try:
             if sys.platform.startswith("win"):
-                if os.path.isfile(target_path):
-                    subprocess.Popen(["explorer", "/select,", os.path.normpath(target_path)])
+                norm = os.path.normpath(target_path or base_dir)
+                if os.path.exists(norm) and os.path.dirname(norm) != norm:
+                    subprocess.Popen(["explorer", f"/select,{norm}"])
                 else:
-                    os.startfile(os.path.normpath(base_dir))  # type: ignore[attr-defined]
+                    os.startfile(norm)  # type: ignore[attr-defined]
                 return
             if not QDesktopServices.openUrl(QUrl.fromLocalFile(base_dir)):
                 raise OSError("Správcu súborov sa nepodarilo otvoriť.")
