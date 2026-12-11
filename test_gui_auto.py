@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp:
     app.processEvents()
 
     assert win.fs_model.rootPath() == ("" if os.name == "nt" else ba2_gui.QDir.rootPath())
-    assert win.fs_tree.rootIndex().isValid()
+    assert (not win.fs_tree.rootIndex().isValid() if os.name == "nt" else win.fs_tree.rootIndex().isValid())
     assert os.path.normcase(os.path.normpath(
         win.fs_model.filePath(win.fs_tree.rootIndex())
     )) == os.path.normcase(os.path.normpath(ba2_gui.QDir.rootPath()))
