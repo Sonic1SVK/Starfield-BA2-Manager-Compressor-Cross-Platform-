@@ -23,7 +23,7 @@ _KEYS = (
 
 _RAW = {
 "en": [
- "Starfield BA2 Manager", "📂 Open BA2", "No archive opened", "📥 Drop .ba2 here",
+ "Starfield BA2 Studio", "📂 Open BA2", "No archive opened", "📥 Drop .ba2 here",
  "Tip: install 'tkinterdnd2' (pip) for drag & drop support.", "Search:", "Path",
  "Size (bytes)", "Packed", "Offset", "Export all", "Export selected", "Repack all",
  "Repack selected", " Create BA2 from folder ", "Source folder:", "Output BA2:", "Browse...",
@@ -70,7 +70,7 @@ _RAW = {
  "Vyber složku pro export", "Archivy Starfield BA2", "Všechny soubory", "Uložit nový BA2",
  "Pracuji...", "Připraveno", "{} souborů", "Jazyk:", "Automaticky"],
 "pl": [
- "Starfield BA2 Manager", "📂 Otwórz BA2", "Nie otwarto archiwum", "📥 Upuść .ba2 tutaj",
+ "Starfield BA2 Studio", "📂 Otwórz BA2", "Nie otwarto archiwum", "📥 Upuść .ba2 tutaj",
  "Wskazówka: zainstaluj 'tkinterdnd2' (pip), aby włączyć przeciąganie i upuszczanie.",
  "Szukaj:", "Ścieżka", "Rozmiar (bajty)", "Spakowane", "Offset", "Eksportuj wszystko",
  "Eksportuj zaznaczone", "Przepakuj wszystko", "Przepakuj zaznaczone",
@@ -86,7 +86,7 @@ _RAW = {
  "Wybierz folder eksportu", "Archiwa Starfield BA2", "Wszystkie pliki", "Zapisz nowy BA2",
  "Pracuję...", "Gotowe do pracy", "{} plików", "Język:", "Automatycznie"],
 "de": [
- "Starfield BA2 Manager", "📂 BA2 öffnen", "Kein Archiv geöffnet", "📥 .ba2 hier ablegen",
+ "Starfield BA2 Studio", "📂 BA2 öffnen", "Kein Archiv geöffnet", "📥 .ba2 hier ablegen",
  "Tipp: Installiere 'tkinterdnd2' (pip) für Drag & Drop.", "Suchen:", "Pfad",
  "Größe (Bytes)", "Gepackt", "Offset", "Alle exportieren", "Auswahl exportieren",
  "Alle neu packen", "Auswahl neu packen", " BA2 aus Ordner erstellen ", "Quellordner:",
@@ -536,5 +536,26 @@ _EXTRA_LANG = {
     "cs": {"comp_lbl": "Komprese:", "comp_0": "0: Bez komprese", "comp_1": "1: Rychlá (lvl 1)", "comp_3": "3: Nízká (lvl 3)", "comp_6": "6: Standardní / CK (lvl 6)", "comp_9": "9: Vysoká (lvl 9)"},
 }
 for _lc, _mp in _EXTRA_LANG.items():
+    if _lc in TRANSLATIONS:
+        TRANSLATIONS[_lc].update(_mp)
+
+_CTX_LANG = {
+    "en": {"ctx_new_dir": "📁 New Folder...", "ctx_rename": "✏️ Rename...", "ctx_cut": "✂️ Cut", "ctx_copy": "📋 Copy", "ctx_paste": "📥 Paste", "ctx_add_ba2": "➕ Add to open BA2...", "ctx_new_gnrl": "📦 Create BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Create BA2 (DX10)...", "ctx_open_fm": "📂 Open in File Manager"},
+    "sk": {"ctx_new_dir": "📁 Nový priečinok...", "ctx_rename": "✏️ Premenovať...", "ctx_cut": "✂️ Vystrihnúť", "ctx_copy": "📋 Kopírovať", "ctx_paste": "📥 Vložiť", "ctx_add_ba2": "➕ Pridať do otvoreného BA2...", "ctx_new_gnrl": "📦 Vytvoriť BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Vytvoriť BA2 (DX10)...", "ctx_open_fm": "📂 Otvoriť v správcovi súborov"},
+    "cs": {"ctx_new_dir": "📁 Nová složka...", "ctx_rename": "✏️ Přejmenovat...", "ctx_cut": "✂️ Vyjmout", "ctx_copy": "📋 Kopírovat", "ctx_paste": "📥 Vložit", "ctx_add_ba2": "➕ Přidat do otevřeného BA2...", "ctx_new_gnrl": "📦 Vytvořit BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Vytvořit BA2 (DX10)...", "ctx_open_fm": "📂 Otevřít ve správci souborů"},
+    "pl": {"ctx_new_dir": "📁 Nowy folder...", "ctx_rename": "✏️ Zmień nazwę...", "ctx_cut": "✂️ Wytnij", "ctx_copy": "📋 Kopiuj", "ctx_paste": "📥 Wklej", "ctx_add_ba2": "➕ Dodaj do otwartego BA2...", "ctx_new_gnrl": "📦 Utwórz BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Utwórz BA2 (DX10)...", "ctx_open_fm": "📂 Otwórz w menedżerze plików"},
+    "de": {"ctx_new_dir": "📁 Neuer Ordner...", "ctx_rename": "✏️ Umbenennen...", "ctx_cut": "✂️ Ausschneiden", "ctx_copy": "📋 Kopieren", "ctx_paste": "📥 Einfügen", "ctx_add_ba2": "➕ Zu geöffnetem BA2 hinzufügen...", "ctx_new_gnrl": "📦 BA2 erstellen (GNRL)...", "ctx_new_dx10": "🖼️ BA2 erstellen (DX10)...", "ctx_open_fm": "📂 Im Dateimanager öffnen"},
+    "fr": {"ctx_new_dir": "📁 Nouveau dossier...", "ctx_rename": "✏️ Renommer...", "ctx_cut": "✂️ Couper", "ctx_copy": "📋 Copier", "ctx_paste": "📥 Coller", "ctx_add_ba2": "➕ Ajouter au BA2 ouvert...", "ctx_new_gnrl": "📦 Créer BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Créer BA2 (DX10)...", "ctx_open_fm": "📂 Ouvrir dans le gestionnaire"},
+    "es": {"ctx_new_dir": "📁 Nueva carpeta...", "ctx_rename": "✏️ Renombrar...", "ctx_cut": "✂️ Cortar", "ctx_copy": "📋 Copiar", "ctx_paste": "📥 Pegar", "ctx_add_ba2": "➕ Añadir al BA2 abierto...", "ctx_new_gnrl": "📦 Crear BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Crear BA2 (DX10)...", "ctx_open_fm": "📂 Abrir en el explorador"},
+    "pt": {"ctx_new_dir": "📁 Nova pasta...", "ctx_rename": "✏️ Renomear...", "ctx_cut": "✂️ Cortar", "ctx_copy": "📋 Copiar", "ctx_paste": "📥 Colar", "ctx_add_ba2": "➕ Adicionar ao BA2 aberto...", "ctx_new_gnrl": "📦 Criar BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Criar BA2 (DX10)...", "ctx_open_fm": "📂 Abrir no gerenciador"},
+    "it": {"ctx_new_dir": "📁 Nuova cartella...", "ctx_rename": "✏️ Rinomina...", "ctx_cut": "✂️ Taglia", "ctx_copy": "📋 Copia", "ctx_paste": "📥 Incolla", "ctx_add_ba2": "➕ Aggiungi al BA2 aperto...", "ctx_new_gnrl": "📦 Crea BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Crea BA2 (DX10)...", "ctx_open_fm": "📂 Apri nel file manager"},
+    "ru": {"ctx_new_dir": "📁 Новая папка...", "ctx_rename": "✏️ Переименовать...", "ctx_cut": "✂️ Вырезать", "ctx_copy": "📋 Копировать", "ctx_paste": "📥 Вставить", "ctx_add_ba2": "➕ Добавить в открытый BA2...", "ctx_new_gnrl": "📦 Создать BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Создать BA2 (DX10)...", "ctx_open_fm": "📂 Открыть в проводнике"},
+    "uk": {"ctx_new_dir": "📁 Нова тека...", "ctx_rename": "✏️ Перейменувати...", "ctx_cut": "✂️ Вирізати", "ctx_copy": "📋 Копіювати", "ctx_paste": "📥 Вставити", "ctx_add_ba2": "➕ Додати до відкритого BA2...", "ctx_new_gnrl": "📦 Створити BA2 (GNRL)...", "ctx_new_dx10": "🖼️ Створити BA2 (DX10)...", "ctx_open_fm": "📂 Відкрити у провіднику"},
+    "tr": {"ctx_new_dir": "📁 Yeni Klasör...", "ctx_rename": "✏️ Yeniden Adlandır...", "ctx_cut": "✂️ Kes", "ctx_copy": "📋 Kopyala", "ctx_paste": "📥 Yapıştır", "ctx_add_ba2": "➕ Açık BA2'ye Ekle...", "ctx_new_gnrl": "📦 BA2 Oluştur (GNRL)...", "ctx_new_dx10": "🖼️ BA2 Oluştur (DX10)...", "ctx_open_fm": "📂 Dosya Yöneticisinde Aç"},
+    "zh": {"ctx_new_dir": "📁 新建文件夹...", "ctx_rename": "✏️ 重命名...", "ctx_cut": "✂️ 剪切", "ctx_copy": "📋 复制", "ctx_paste": "📥 粘贴", "ctx_add_ba2": "➕ 添加到已打开的 BA2...", "ctx_new_gnrl": "📦 创建 BA2 (GNRL)...", "ctx_new_dx10": "🖼️ 创建 BA2 (DX10)...", "ctx_open_fm": "📂 在文件管理器中打开"},
+    "ja": {"ctx_new_dir": "📁 新規フォルダ...", "ctx_rename": "✏️ 名前の変更...", "ctx_cut": "✂️ 切り取り", "ctx_copy": "📋 コピー", "ctx_paste": "📥 貼り付け", "ctx_add_ba2": "➕ 開いている BA2 に追加...", "ctx_new_gnrl": "📦 BA2 を作成 (GNRL)...", "ctx_new_dx10": "🖼️ BA2 を作成 (DX10)...", "ctx_open_fm": "📂 ファイルマネージャーで開く"},
+    "ko": {"ctx_new_dir": "📁 새 폴더...", "ctx_rename": "✏️ 이름 바꾸기...", "ctx_cut": "✂️ 잘라내기", "ctx_copy": "📋 복사", "ctx_paste": "📥 붙여넣기", "ctx_add_ba2": "➕ 열린 BA2에 추가...", "ctx_new_gnrl": "📦 BA2 생성 (GNRL)...", "ctx_new_dx10": "🖼️ BA2 생성 (DX10)...", "ctx_open_fm": "📂 파일 관리자에서 열기"},
+}
+for _lc, _mp in _CTX_LANG.items():
     if _lc in TRANSLATIONS:
         TRANSLATIONS[_lc].update(_mp)

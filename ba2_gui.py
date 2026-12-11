@@ -490,9 +490,9 @@ class MainWindow(QMainWindow):
         act_new_dir = menu.addAction("📁 Nový priečinok / New Folder…")
         act_rename = menu.addAction("✏️ Premenovať / Rename…") if index.isValid() else None
         menu.addSeparator()
-        act_cut = menu.addAction("✂️ Vystrihnúť / Cut") if index.isValid() else None
-        act_copy = menu.addAction("📋 Kopírovať / Copy") if index.isValid() else None
-        act_paste = menu.addAction("📥 Vložiť / Paste") if self._clipboard_path else None
+        act_cut = menu.addAction(self.t("ctx_cut", "✂️ Cut")) if index.isValid() else None
+        act_copy = menu.addAction(self.t("ctx_copy", "📋 Copy")) if index.isValid() else None
+        act_paste = menu.addAction(self.t("ctx_paste", "📥 Paste")) if self._clipboard_path else None
         menu.addSeparator()
         act_add_ba2 = None
         act_new_gnrl = None
@@ -500,8 +500,8 @@ class MainWindow(QMainWindow):
         if index.isValid():
             act_add_ba2 = menu.addAction("➕ Pridať do otvoreného BA2 / Add to open BA2…")
             act_add_ba2.setEnabled(self.current_archive is not None)
-            act_new_gnrl = menu.addAction("📦 Vytvoriť BA2 (GNRL)...")
-            act_new_dx10 = menu.addAction("🖼️ Vytvoriť BA2 (DX10)...")
+            act_new_gnrl = menu.addAction(self.t("ctx_new_gnrl", "📦 Create BA2 (GNRL)..."))
+            act_new_dx10 = menu.addAction(self.t("ctx_new_dx10", "🖼️ Create BA2 (DX10)..."))
             menu.addSeparator()
         act_open_fm = menu.addAction("🗂️ Otvoriť v správcovi súborov")
 
