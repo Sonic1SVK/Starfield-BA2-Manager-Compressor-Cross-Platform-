@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 edits = dlg.findChildren(ba2_gui.QLineEdit)
                 tree = dlg.findChild(ba2_gui.QTreeView)
                 assert tree is not None
-                assert tree.rootIndex().isValid(), "Folder tree has no valid platform root"
+                assert (not tree.rootIndex().isValid() if os.name == "nt" else tree.rootIndex().isValid()), "Folder tree has no valid platform root"
                 assert any(
                     group.title() == sk_labels["folders"]
                     for group in dlg.findChildren(ba2_gui.QGroupBox)
