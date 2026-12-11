@@ -11,14 +11,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, QObject, pyqtSignal, QDir
-from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QFileSystemModel, QImage, QPixmap
+from PyQt6.QtCore import Qt, QThread, QObject, pyqtSignal, QDir, QUrl, QTimer
+from PyQt6.QtGui import (
+    QAction, QDesktopServices, QDragEnterEvent, QDropEvent, QFileSystemModel, QImage, QPixmap,
+)
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QMenu, QTreeView, QTreeWidget, QTreeWidgetItem, QPushButton,
     QLabel, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QCheckBox, QProgressBar,
     QFileDialog, QMessageBox, QSplitter, QGroupBox, QToolBar,
-    QAbstractItemView, QHeaderView, QInputDialog, QPlainTextEdit, QScrollArea,
+    QAbstractItemView, QHeaderView, QInputDialog, QPlainTextEdit, QScrollArea, QSizePolicy,
 )
 import ispc_texcomp
 import texture2ddecoder
@@ -70,6 +72,70 @@ class TaskWorker(QObject):
         self.progress.emit(current, total)
 
 
+class ScaledImageLabel(QLabel):
+    """QLabel, ktorý automaticky prispôsobuje obrázok svojej veľkosti (pre náhľad DDS)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pixmap: QPixmap | None = None
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setMinimumSize(80, 80)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+
+    def set_image(self, image: QImage | None, text: str = ""):
+        self._pixmap = QPixmap.fromImage(image) if image is not None else None
+        if self._pixmap is None:
+            self.setPixmap(QPixmap())
+            self.setText(text)
+        else:
+            self.setText("")
+            self._rescale()
+
+    def _rescale(self):
+        if self._pixmap is not None:
+            self.setPixmap(self._pixmap.scaled(
+                self.size(), Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._rescale()
+
+
+class ArchiveTree(QTreeWidget):
+    """Strom obsahu archívu, ktorý prijíma súbory pretiahnuté z prehliadača súborov."""
+    filesDropped = pyqtSignal(list)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DropOnly)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if event.mimeData().hasUrls():
+            paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+            event.acceptProposedAction()
+            if paths:
+                self.filesDropped.emit(paths)
+        else:
+            super().dropEvent(event)
+
+
+DDS_INLINE_LIMIT = 64 * 1024 * 1024   # väčšie DDS sa v rýchlom náhľade nenačítavajú
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -88,6 +154,8 @@ class MainWindow(QMainWindow):
         self._worker: TaskWorker | None = None
         self._clipboard_path: str | None = None
         self._clipboard_cut: bool = False
+        self._reload_after: str | None = None
+        self._archive_dds_shown: bool = False
 
         self.setAcceptDrops(True)
         self._init_ui()
@@ -254,12 +322,36 @@ class MainWindow(QMainWindow):
         self.fs_tree.doubleClicked.connect(self._on_fs_double_clicked)
         self.fs_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.fs_tree.customContextMenuRequested.connect(self._on_fs_context_menu)
-        fs_layout.addWidget(self.fs_tree)
+        self.fs_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.fs_tree.setDragEnabled(True)
+        self.fs_tree.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
+        self.fs_tree.selectionModel().currentChanged.connect(self._on_fs_current_changed)
+
+        self.preview_box = QWidget()
+        pv_layout = QVBoxLayout(self.preview_box)
+        pv_layout.setContentsMargins(0, 0, 0, 0)
+        pv_layout.setSpacing(2)
+        self.preview_image = ScaledImageLabel()
+        self.preview_info = QLabel()
+        self.preview_info.setWordWrap(True)
+        self.preview_info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        pv_layout.addWidget(self.preview_image, 1)
+        pv_layout.addWidget(self.preview_info)
+        self.preview_box.hide()
+
+        fs_splitter = QSplitter(Qt.Orientation.Vertical)
+        fs_splitter.addWidget(self.fs_tree)
+        fs_splitter.addWidget(self.preview_box)
+        fs_splitter.setStretchFactor(0, 3)
+        fs_splitter.setStretchFactor(1, 2)
+        fs_layout.addWidget(fs_splitter)
         splitter.addWidget(self.fs_group)
 
         self.archive_group = QGroupBox(self.t("archive_contents"))
         archive_layout = QVBoxLayout(self.archive_group)
-        self.archive_tree = QTreeWidget()
+        self.archive_tree = ArchiveTree()
+        self.archive_tree.filesDropped.connect(self._on_files_dropped_to_archive)
+        self.archive_tree.currentItemChanged.connect(self._on_archive_current_changed)
         self.archive_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.archive_tree.setAlternatingRowColors(True)
         self.archive_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -402,6 +494,11 @@ class MainWindow(QMainWindow):
         act_copy = menu.addAction("📋 Kopírovať / Copy") if index.isValid() else None
         act_paste = menu.addAction("📥 Vložiť / Paste") if self._clipboard_path else None
         menu.addSeparator()
+        act_add_ba2 = None
+        if index.isValid():
+            act_add_ba2 = menu.addAction("➕ Pridať do otvoreného BA2 / Add to open BA2…")
+            act_add_ba2.setEnabled(self.current_archive is not None)
+            menu.addSeparator()
         act_open_fm = menu.addAction("🗂️ Otvoriť v správcovi súborov")
 
         chosen = menu.exec(self.fs_tree.viewport().mapToGlobal(pos))
@@ -446,8 +543,220 @@ class MainWindow(QMainWindow):
                 self.status_label.setText(f"Pasted to: {dst}")
             except Exception as e:
                 QMessageBox.critical(self, self.t("error"), str(e))
+        elif act_add_ba2 and chosen == act_add_ba2:
+            selected = self._selected_fs_paths()
+            if target_path not in selected:
+                selected = [target_path]
+            self.add_paths_to_archive(selected)
         elif chosen == act_open_fm:
-            subprocess.Popen(["xdg-open", base_dir])
+            self._open_in_file_manager(target_path, base_dir)
+
+    @staticmethod
+    def _open_in_file_manager(target_path: str, base_dir: str):
+        """Cross-platform otvorenie správcu súborov (predtým xdg-open => pád na Windows)."""
+        try:
+            if sys.platform.startswith("win"):
+                if os.path.isfile(target_path):
+                    subprocess.Popen(["explorer", "/select,", os.path.normpath(target_path)])
+                else:
+                    os.startfile(os.path.normpath(base_dir))  # type: ignore[attr-defined]
+                return
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(base_dir)):
+                raise OSError("Správcu súborov sa nepodarilo otvoriť.")
+        except Exception as e:
+            QMessageBox.warning(None, "Správca súborov", str(e))
+
+    def _selected_fs_paths(self) -> list:
+        paths = []
+        for idx in self.fs_tree.selectionModel().selectedRows(0):
+            p = self.fs_model.filePath(idx)
+            if p and p not in paths:
+                paths.append(p)
+        return paths
+
+    # ── Náhľad DDS (klik v prehliadači súborov / v obsahu archívu) ──
+
+    def _show_inline_dds(self, data: bytes, name: str):
+        try:
+            inspection = ba2_core.inspect_dds(data, name)
+            meta = inspection["meta"]
+            info = (f"{Path(name).name}\n{meta['width']}×{meta['height']}, mip {meta['mips']}, "
+                    f"DXGI {meta['dxgi']}, {len(data):,} B")
+            image = None
+            err = "Náhľad nie je dostupný pre tento formát."
+            if inspection["complete"] and meta["width"] * meta["height"] <= 16_000_000:
+                try:
+                    image = self._dds_preview_image(data, inspection)
+                except Exception as e:
+                    err = f"Náhľad sa nepodarilo dekódovať: {e}"
+            self.preview_image.set_image(image, err)
+            self.preview_info.setText(info)
+        except Exception as e:
+            self.preview_image.set_image(None, f"Neplatný DDS: {e}")
+            self.preview_info.setText(Path(name).name)
+        self.preview_box.show()
+
+    def _on_fs_current_changed(self, current, _previous):
+        if not current.isValid():
+            return
+        path = self.fs_model.filePath(current)
+        if not (os.path.isfile(path) and path.lower().endswith(".dds")):
+            if not self._archive_dds_shown:
+                self.preview_box.hide()
+            return
+        self._archive_dds_shown = False
+        try:
+            size = os.path.getsize(path)
+            if size > DDS_INLINE_LIMIT:
+                self.preview_image.set_image(None, "DDS je príliš veľký na rýchly náhľad.")
+                self.preview_info.setText(f"{Path(path).name}\n{size:,} B")
+                self.preview_box.show()
+                return
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError as e:
+            self.preview_image.set_image(None, str(e))
+            self.preview_info.setText(Path(path).name)
+            self.preview_box.show()
+            return
+        self._show_inline_dds(data, path)
+
+    def _on_archive_current_changed(self, current, _previous):
+        if current is None or not self.current_archive:
+            return
+        entry = current.data(0, Qt.ItemDataRole.UserRole)
+        if not entry or not (entry.dx10 or entry.name.lower().endswith(".dds")):
+            return
+        if entry.size > DDS_INLINE_LIMIT:
+            self.preview_image.set_image(None, "DDS je príliš veľký na rýchly náhľad.")
+            self.preview_info.setText(f"{entry.name}\n{entry.size:,} B")
+            self.preview_box.show()
+            self._archive_dds_shown = True
+            return
+        try:
+            with open(self.current_archive.path, "rb") as f:
+                data = self.current_archive.read_entry(f, entry)
+        except Exception as e:
+            self.preview_image.set_image(None, str(e))
+            self.preview_info.setText(entry.name)
+            self.preview_box.show()
+            self._archive_dds_shown = True
+            return
+        self._show_inline_dds(data, entry.name)
+        self._archive_dds_shown = True
+
+    # ── Pridanie súborov do otvoreného BA2 ───────────────────
+
+    def _on_files_dropped_to_archive(self, paths: list):
+        ba2s = [p for p in paths if p.lower().endswith(".ba2") and os.path.isfile(p)]
+        if ba2s and len(ba2s) == len(paths):
+            self.open_archive_from_path(ba2s[0])
+            return
+        self.add_paths_to_archive(paths)
+
+    def _collect_add_list(self, paths: list):
+        """[(abs, cesta_v_archíve, koreň_nájdený)] pre súbory aj priečinky (rekurzívne)."""
+        use_root = self.act_use_root.isChecked()
+        out = []
+        for p in paths:
+            if os.path.isfile(p):
+                rel, found = ba2_core.guess_archive_path(p)
+                out.append((p, rel, found))
+            elif os.path.isdir(p):
+                for root, _, names in os.walk(p):
+                    for n in names:
+                        full = os.path.join(root, n)
+                        rel, found = ba2_core.guess_archive_path(full, fallback_root=p, use_root=use_root)
+                        out.append((full, rel, found))
+        return out
+
+    def add_paths_to_archive(self, paths: list):
+        arc = self.current_archive
+        if not arc:
+            QMessageBox.warning(self, self.t("warning"), self.t("open_first"))
+            return
+        if self._thread and self._thread.isRunning():
+            QMessageBox.warning(self, self.t("warning"), self.t("working"))
+            return
+        items = self._collect_add_list(paths)
+        if arc.type == "DX10":
+            skipped_nondds = [i for i in items if not i[0].lower().endswith(".dds")]
+            items = [i for i in items if i[0].lower().endswith(".dds")]
+        else:
+            skipped_nondds = []
+        items = [i for i in items if not i[0].lower().endswith(".ba2")]
+        if not items:
+            QMessageBox.warning(self, self.t("warning"),
+                                "Vo výbere nie sú súbory vhodné pre tento archív"
+                                + (" (DX10 archív prijíma iba .dds)." if arc.type == "DX10" else "."))
+            return
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Pridať do BA2 / Add to BA2")
+        dlg.setMinimumWidth(560)
+        lay = QVBoxLayout(dlg)
+        existing = {e.name.replace("\\", "/").casefold() for e in arc.entries}
+        unknown_root = sum(1 for _, _, found in items if not found)
+        info = [f"Archív: {Path(arc.path).name} [{arc.type} v{arc.version}]",
+                f"Súborov na pridanie: {len(items)}"]
+        if skipped_nondds:
+            info.append(f"Preskočených (nie .dds): {len(skipped_nondds)}")
+        if unknown_root:
+            info.append(f"⚠ {unknown_root} súborov nie je v priečinku Data/Textures/Meshes/…; "
+                        "cesta v archíve sa odvodí z názvu priečinka. Skontroluj ju nižšie.")
+        lbl = QLabel("\n".join(info))
+        lbl.setWordWrap(True)
+        lay.addWidget(lbl)
+        form = QFormLayout()
+        prefix_edit = QLineEdit()
+        prefix_edit.setPlaceholderText("voliteľný prefix cesty v archíve, napr. Textures/Mod")
+        form.addRow("Prefix v archíve:", prefix_edit)
+        lay.addLayout(form)
+        example = QLabel()
+        example.setWordWrap(True)
+        example.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lay.addWidget(example)
+        replace_lbl = QLabel()
+        replace_lbl.setWordWrap(True)
+        lay.addWidget(replace_lbl)
+
+        def final_rel(rel: str) -> str:
+            pre = prefix_edit.text().strip().replace("\\", "/").strip("/")
+            return f"{pre}/{rel}" if pre else rel
+
+        def refresh():
+            exs = [final_rel(r) for _, r, _ in items[:3]]
+            example.setText("Cesty v archíve (ukážka):\n  " + "\n  ".join(exs) + ("\n  …" if len(items) > 3 else ""))
+            n_rep = sum(1 for _, r, _ in items if final_rel(r).casefold() in existing)
+            replace_lbl.setText(f"Existujúce súbory, ktoré sa nahradia: {n_rep}" if n_rep else "")
+
+        prefix_edit.textChanged.connect(refresh)
+        refresh()
+        note = QLabel("Archív sa prepíše na mieste (zapíše sa nový súbor a potom nahradí pôvodný).")
+        note.setWordWrap(True)
+        lay.addWidget(note)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        files = [(a, final_rel(r)) for a, r, _ in items]
+        level = [0, 1, 3, 6, 9][self.comp_level_combo.currentIndex()] or 6
+        arc_path = arc.path
+        self._reload_after = arc_path
+
+        def job(cb):
+            res = ba2_core.add_to_ba2(arc, files, compress=None, progress=cb,
+                                      path_sep="\\", comp_level=level)
+            msg = (f"Pridané: {res['added']}, nahradené: {res['replaced']}, "
+                   f"spolu v archíve: {res['total']}")
+            if res["skipped"]:
+                msg += f" (preskočených: {res['skipped']})"
+            return msg
+
+        self._run_async(job)
 
     def open_archive(self):
         last_dir = self.cfg.get("last_archive", str(Path.home()))
@@ -882,6 +1191,9 @@ class MainWindow(QMainWindow):
             self.progress_bar.setValue(current)
 
     def _on_finished(self, success: bool, message: str):
+        reload_path, self._reload_after = self._reload_after, None
+        if success and reload_path and os.path.isfile(reload_path):
+            self.open_archive_from_path(reload_path)
         self.status_label.setText(message)
         if success:
             QMessageBox.information(self, self.t("done"), message)
@@ -1205,8 +1517,23 @@ class MainWindow(QMainWindow):
         self.status_label.setText(self.t("ready"))
 
 
+def _install_excepthook():
+    """Neošetrená výnimka v slote by v PyQt6 ukončila celý program; zobrazíme ju v dialógu."""
+    import traceback
+
+    def hook(exc_type, exc, tb):
+        traceback.print_exception(exc_type, exc, tb)
+        try:
+            QMessageBox.critical(None, "Error", f"{exc_type.__name__}: {exc}")
+        except Exception:
+            pass
+
+    sys.excepthook = hook
+
+
 def main():
     app = QApplication(sys.argv)
+    _install_excepthook()
     app.setStyle("Fusion")
     window = MainWindow()
     window.show()

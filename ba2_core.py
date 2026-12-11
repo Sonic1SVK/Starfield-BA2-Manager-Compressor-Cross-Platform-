@@ -726,6 +726,117 @@ def repack_ba2(archive: "BA2Archive", entries, out_path: str, compress: bool = F
     return _write_dx10(out_path, items_dx(), [len(e.chunks) for e in entries], compress,
                        progress, path_sep, comp_level, ba2_version)
 
+# ---------------------------------------------------------------- pridanie súborov do BA2
+_ARCHIVE_ROOTS = {
+    "meshes", "textures", "materials", "sound", "music", "video", "interface", "scripts",
+    "strings", "geometries", "terrain", "lodsettings", "vis", "grass", "actors", "animations",
+    "behaviors", "particles", "planetdata", "shadersfx", "space", "facegen", "dialogueviews",
+}
+
+
+def guess_archive_path(abs_path: str, fallback_root: Optional[str] = None,
+                       use_root: bool = True):
+    """Uhádne cestu súboru v archíve podľa umiestnenia na disku.
+    Hľadá priečinok 'Data' (zprava) a za ním prvú známu zložku (Textures, Meshes, Sound...).
+    Vráti (relatívna_cesta, nájdený_koreň). Ak koreň nenájde, použije cestu relatívnu
+    k fallback_root (priečinok, ktorý používateľ pridával), inak len názov súboru."""
+    parts = [p for p in os.path.abspath(abs_path).replace("\\", "/").split("/")
+             if p and not p.endswith(":")]
+    low = [p.lower() for p in parts]
+    start = 0
+    for i in range(len(parts) - 2, -1, -1):
+        if low[i] == "data":
+            start = i + 1
+            break
+    for i in range(start, len(parts) - 1):
+        if low[i] in _ARCHIVE_ROOTS:
+            return "/".join(parts[i:]), True
+    if fallback_root:
+        root = os.path.abspath(fallback_root)
+        rel = os.path.relpath(abs_path, root).replace("\\", "/")
+        return _root_prefix(root, use_root) + rel, False
+    return parts[-1], False
+
+
+def _norm_key(name: str) -> str:
+    return name.replace("\\", "/").casefold()
+
+
+def add_to_ba2(archive: "BA2Archive", new_files, compress: Optional[bool] = None,
+               progress: Progress = None, path_sep: str = PATH_SEP, comp_level: int = 6) -> dict:
+    """Pridá (alebo nahradí) súbory v existujúcom BA2. new_files = [(abs_cesta, cesta_v_archíve)].
+    BA2 sa nedá dopisovať na mieste, preto sa zapíše nový súbor vedľa originálu a potom ním
+    originál atomicky nahradí; pri chybe ostane originál nedotknutý.
+    compress=None -> zachová stav archívu (ak mal komprimované súbory, zostane komprimovaný)."""
+    self_real = os.path.realpath(archive.path)
+    if archive.type == "DX10":
+        picked = [(a, r) for a, r in new_files if r.lower().endswith(".dds")]
+    else:
+        picked = [(a, r) for a, r in new_files if not r.lower().endswith(".ba2")]
+    picked = [(a, r) for a, r in picked if os.path.realpath(a) != self_real]
+    uniq = {}
+    for a, r in picked:
+        uniq[_norm_key(r)] = (a, r.replace("\\", "/"))
+    existing_names = {_norm_key(e.name): e.name for e in archive.entries}
+    picked = [(a, existing_names.get(k, r)) for k, (a, r) in uniq.items()]
+    if not picked:
+        raise BA2Error("Žiadne vhodné súbory na pridanie (DX10 archív prijíma iba .dds).")
+    skipped = len(new_files) - len(picked)
+
+    kept = [e for e in archive.entries if _norm_key(e.name) not in uniq]
+    replaced = len(archive.entries) - len(kept)
+    if compress is None:
+        compress = (any(e.packed_size for e in archive.entries)
+                    or any(c[1] for e in archive.entries for c in e.chunks))
+    version = archive.version if archive.version in (1, 2, 3, 7, 8) else 2
+    tmp = archive.path + ".tmp"
+
+    if archive.type == "GNRL":
+        def items():
+            with open(archive.path, "rb") as f:
+                for e in kept:
+                    yield e.name, archive.read_entry(f, e)
+            for a, r in picked:
+                with open(a, "rb") as sf:
+                    yield r, sf.read()
+        total = _write_gnrl(tmp, items(), len(kept) + len(picked), compress, progress,
+                            path_sep, comp_level, version)
+    else:
+        plans = [len(e.chunks) for e in kept]
+        for a, r in picked:
+            with open(a, "rb") as sf:
+                plans.append(len(chunk_plan(_dds_meta(sf.read(148), r)[0])))
+
+        def items_dx():
+            with open(archive.path, "rb") as f:
+                for e in kept:
+                    chunks = []
+                    for off, packed, size, s, en in e.chunks:
+                        f.seek(off)
+                        chunks.append((s, en, archive._decompress(f.read(packed or size), packed, size)))
+                    yield e.name, {"width": e.width, "height": e.height, "mips": e.mips,
+                                   "dxgi": e.dxgi, "tile": e.tile}, chunks
+            for a, r in picked:
+                with open(a, "rb") as sf:
+                    meta, body = parse_dds(sf.read(), r)
+                chunks, pos = [], 0
+                for s, e2, size in chunk_plan(meta):
+                    chunks.append((s, e2, body[pos:pos + size]))
+                    pos += size
+                yield r, meta, chunks
+        total = _write_dx10(tmp, items_dx(), plans, compress, progress, path_sep, comp_level, version)
+
+    try:
+        os.replace(tmp, archive.path)
+    except OSError as e:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise BA2Error(f"Archív sa nepodarilo nahradiť (používa ho hra alebo MO2?): {e}")
+    return {"added": len(picked) - replaced, "replaced": replaced, "total": total, "skipped": skipped}
+
+
 # ---------------------------------------------------------------- ZIP
 def _zip_name(name: str, sep: str = PATH_SEP) -> str:
     parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".", "..")]
