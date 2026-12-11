@@ -87,11 +87,16 @@ jobs:
       - name: Build AppImage
         env:
           APPIMAGETOOL: ${{ runner.temp }}/appimagetool-x86_64.AppImage
-        run: ./build_appimage.sh
+        run: |
+          ./build_appimage.sh
+          chmod +x ./build_deb.sh
+          ./build_deb.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Starfield-BA2-Manager-AppImage-x86_64
-          path: dist/Starfield-BA2-Manager-x86_64.AppImage
+          path: |
+            dist/Starfield-BA2-Manager-x86_64.AppImage
+            dist/starfield-ba2-manager_2.3.0_amd64.deb
 
   publish-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -102,11 +107,12 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.0
-          name: Starfield BA2 Manager v2.1.0
+          tag_name: v2.3.0
+          name: Starfield BA2 Manager v2.3.0
           body: |
             Standalone builds for Windows and Linux (x64), plus an AppImage for Linux.
           files: |
             Starfield-BA2-Manager-Windows-x64/Starfield-BA2-Manager-Windows-x64.zip
             Starfield-BA2-Manager-Linux-x64/Starfield-BA2-Manager-Linux-x64.tar.gz
             Starfield-BA2-Manager-AppImage-x86_64/Starfield-BA2-Manager-x86_64.AppImage
+            Starfield-BA2-Manager-AppImage-x86_64/starfield-ba2-manager_2.3.0_amd64.deb
