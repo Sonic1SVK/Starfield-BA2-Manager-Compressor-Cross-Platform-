@@ -91,12 +91,16 @@ jobs:
           ./build_appimage.sh
           chmod +x ./build_deb.sh
           ./build_deb.sh
+          sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+          chmod +x ./build_flatpak.sh
+          ./build_flatpak.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Starfield-BA2-Manager-AppImage-x86_64
           path: |
             dist/Starfield-BA2-Manager-x86_64.AppImage
             dist/starfield-ba2-manager_2.3.0_amd64.deb
+            dist/Starfield-BA2-Manager-x86_64.flatpak
 
   publish-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -116,3 +120,4 @@ jobs:
             Starfield-BA2-Manager-Linux-x64/Starfield-BA2-Manager-Linux-x64.tar.gz
             Starfield-BA2-Manager-AppImage-x86_64/Starfield-BA2-Manager-x86_64.AppImage
             Starfield-BA2-Manager-AppImage-x86_64/starfield-ba2-manager_2.3.0_amd64.deb
+            Starfield-BA2-Manager-AppImage-x86_64/Starfield-BA2-Manager-x86_64.flatpak

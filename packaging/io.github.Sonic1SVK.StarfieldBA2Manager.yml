@@ -1,7 +1,7 @@
 app-id: io.github.Sonic1SVK.StarfieldBA2Manager
-runtime: org.kde.Platform
-runtime-version: '6.11'
-sdk: org.kde.Sdk
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdb
 command: starfield-ba2-manager
 finish-args:
   - --share=ipc
@@ -12,28 +12,15 @@ finish-args:
   - --filesystem=host
 
 modules:
-  - python-deps.json
-
-  - name: vgmstream-cli
-    buildsystem: simple
-    build-commands:
-      - install -Dm755 vgmstream-cli ${FLATPAK_DEST}/bin/vgmstream-cli
-    sources:
-      - type: archive
-        url: https://github.com/vgmstream/vgmstream/releases/download/r2168/vgmstream-linux.zip
-        sha256: 2dfdfddda68e0e36e62f20dc050a4e45f4bc3318c7efeadf8a063df646d57c84
-
   - name: starfield-ba2-manager
     buildsystem: simple
     build-commands:
-      - install -Dm755 packaging/flatpak-launcher.sh ${FLATPAK_DEST}/bin/starfield-ba2-manager
-      - install -Dm755 ba2_gui.py ${FLATPAK_DEST}/bin/ba2_gui.py
-      - install -Dm644 ba2_core.py ${FLATPAK_DEST}/bin/ba2_core.py
-      - install -Dm644 ba2_audio.py ${FLATPAK_DEST}/bin/ba2_audio.py
-      - install -Dm644 ba2_lang.py ${FLATPAK_DEST}/bin/ba2_lang.py
+      - install -Dm755 dist/Starfield-BA2-Manager ${FLATPAK_DEST}/bin/starfield-ba2-manager
+      - if [ -f dist/vgmstream-cli ]; then install -Dm755 dist/vgmstream-cli ${FLATPAK_DEST}/bin/vgmstream-cli; fi
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager.desktop ${FLATPAK_DEST}/share/applications/io.github.Sonic1SVK.StarfieldBA2Manager.desktop
+      - sed -i 's|Exec=.*|Exec=starfield-ba2-manager %F|' ${FLATPAK_DEST}/share/applications/io.github.Sonic1SVK.StarfieldBA2Manager.desktop
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.Sonic1SVK.StarfieldBA2Manager.metainfo.xml
-      - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager-mime.xml ${FLATPAK_DEST}/share/mime/packages/io.github.Sonic1SVK.StarfieldBA2Manager-mime.xml
+      - install -Dm644 packaging/starfield-ba2-manager-mime.xml ${FLATPAK_DEST}/share/mime/packages/starfield-ba2-manager-mime.xml
       - install -Dm644 packaging/io.github.Sonic1SVK.StarfieldBA2Manager.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/io.github.Sonic1SVK.StarfieldBA2Manager.png
     sources:
       - type: dir
