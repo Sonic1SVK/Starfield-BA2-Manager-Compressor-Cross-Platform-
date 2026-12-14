@@ -344,7 +344,19 @@ class MainWindow(QMainWindow):
         fs_splitter.addWidget(self.preview_box)
         fs_splitter.setStretchFactor(0, 3)
         fs_splitter.setStretchFactor(1, 2)
-        fs_layout.addWidget(fs_splitter)
+        fs_layout.addWidget(fs_splitter, 1)
+
+        quick_group = QGroupBox("Quick Access")
+        quick_lay = QVBoxLayout(quick_group)
+        quick_lay.setContentsMargins(6, 4, 6, 4)
+        quick_lay.setSpacing(3)
+        for label, sub in (("🖥️ Desktop", "Desktop"), ("📄 Documents", "Documents"), ("📥 Downloads", "Downloads"), ("🏠 Home", "")):
+            btn_q = QPushButton(label)
+            btn_q.setStyleSheet("text-align: left; padding: 3px 8px;")
+            btn_q.setToolTip(str(Path.home() / sub if sub else Path.home()))
+            btn_q.clicked.connect(lambda _c, s=sub: self._jump_to_user_folder(s))
+            quick_lay.addWidget(btn_q)
+        fs_layout.addWidget(quick_group)
         splitter.addWidget(self.fs_group)
 
         self.archive_group = QGroupBox(self.t("archive_contents"))
@@ -460,6 +472,15 @@ class MainWindow(QMainWindow):
         self.cfg["search_mode"] = self.search_mode_combo.currentText()
         self.cfg["also_zip"] = self.also_zip_cb.isChecked()
         save_config(self.cfg)
+
+    def _jump_to_user_folder(self, subfolder: str):
+        base = Path.home() / subfolder if subfolder else Path.home()
+        if not base.exists():
+            base = Path.home()
+        self._expand_fs_path(str(base))
+        idx = self.fs_model.index(str(base))
+        if idx.isValid():
+            self.fs_tree.setCurrentIndex(idx)
 
     def _jump_to_user_folder(self, subfolder: str):
         base = Path.home() / subfolder if subfolder else Path.home()
