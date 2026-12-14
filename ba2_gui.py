@@ -461,6 +461,15 @@ class MainWindow(QMainWindow):
         self.cfg["also_zip"] = self.also_zip_cb.isChecked()
         save_config(self.cfg)
 
+    def _jump_to_user_folder(self, subfolder: str):
+        base = Path.home() / subfolder if subfolder else Path.home()
+        if not base.exists():
+            base = Path.home()
+        self._expand_fs_path(str(base))
+        idx = self.fs_model.index(str(base))
+        if idx.isValid():
+            self.fs_tree.setCurrentIndex(idx)
+
     def _expand_fs_path(self, path: str):
         target = Path(path).expanduser()
         if not target.is_dir():
