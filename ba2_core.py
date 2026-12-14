@@ -314,6 +314,13 @@ class BA2Archive:
         try:
             return zlib.decompress(data)
         except zlib.error as e:
+            if lz4_block is not None:
+                try:
+                    return lz4_block.decompress(data, uncompressed_size=size)
+                except Exception:
+                    pass
+            if packed == size and len(data) == size:
+                return data
             raise BA2Error(f"Chyba dekompresie: {e}")
 
     def read_entry(self, f, e: BA2Entry) -> bytes:
