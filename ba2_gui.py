@@ -1501,7 +1501,7 @@ class MainWindow(QMainWindow):
         archive_target_combo = QComboBox()
         archive_target_combo.addItems([
             "Starfield (BA2 v2 / DX10 v3)",
-            "Fallout 4 / Fallout 76 (BA2 v1)",
+            "Fallout 4 / Fallout 76 (BA2 v1 / v7)",
             "Fallout 4 Next-Gen (BA2 v8)",
         ])
         saved_target = self.cfg.get("ba2_target", 0)
