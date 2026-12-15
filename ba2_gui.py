@@ -486,7 +486,7 @@ class MainWindow(QMainWindow):
         self.repack_menu.setTitle(self.t("repack_all").split()[0])
         self.create_menu.setTitle(self.t("pack").replace("📦 ", "").split()[0])
         self.tools_menu.setTitle("Audio")
-        self.settings_menu.setTitle(self.t("compress").split()[0])
+        self.settings_menu.setTitle(self.t("menu_settings"))
 
         self.btn_zip.setText("🗜️ " + self.t("export_zip"))
         self.btn_play.setText(self.t("play"))

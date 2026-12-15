@@ -42,7 +42,7 @@ _RAW = {
  "Tip: pre podporu Drag & Drop nainštaluj 'tkinterdnd2' cez pip.", "Hľadať:", "Cesta",
  "Veľkosť (bajtov)", "Zbalené", "Offset", "Exportovať všetko", "Exportovať vybrané",
  "Prebaliť všetko", "Prebaliť vybrané", " Vytvoriť BA2 z priečinka ", "Zdrojový priečinok:",
- "Výstupný BA2:", "Prehľadávať...", "Uložiť ako...", "Použiť root folder",
+ "Výstupný BA2:", "Prehľadávať...", "Uložiť ako...", "Použiť koreňový priečinok",
  "Komprimovať (zlib)", "📦 Vytvoriť BA2", "Chyba", "Hotovo", "Pozor",
  "Vyber platný zdrojový priečinok.", "Zadaj cestu k výstupnému BA2 súboru.",
  "Najskôr otvor BA2 archív.", "Nie sú vybrané žiadne súbory.",
@@ -268,7 +268,7 @@ _EXTRA = {
 "sk": ["Metóda:", "↩ Posledný projekt", "Zatiaľ nie je uložený žiadny projekt.", "Exportovať do ZIP",
        "🗜 ZIP z priečinka", "Vytvoriť aj ZIP", "ZIP bol vytvorený:\n{}", "Uložiť ZIP",
        "Príklad cesty v archíve: {}",
-       "⚠ Cesty začínajú 'data/' – hra očakáva 'sound', 'textures', … priamo v koreni. Vyber priamo priečinok Data so zapnutým 'Použiť root folder'.",
+       "⚠ Cesty začínajú 'data/' – hra očakáva 'sound', 'textures', … priamo v koreni. Vyber priamo priečinok Data so zapnutým 'Použiť koreňový priečinok'.",
        "Zdrojový priečinok neobsahuje žiadne .dds súbory.",
        "Archív bol vytvorený:\n{}\nPreskočených {} súborov, ktoré nie sú .dds.",
        "(zdrojový priečinok neobsahuje súbory)"],
@@ -565,3 +565,5 @@ _D = {'en': {'quick_access': 'Quick Access', 'qa_desktop': 'Desktop', 'qa_docs':
 for _k, _v in _D.items():
     if _k in TRANSLATIONS:
         TRANSLATIONS[_k].update(_v)
+
+for _c, _t in {'en': 'Settings', 'sk': 'Nastavenia', 'cs': 'Nastavení', 'pl': 'Ustawienia', 'de': 'Einstellungen', 'fr': 'Paramètres', 'es': 'Ajustes', 'pt': 'Configurações', 'it': 'Impostazioni', 'ru': 'Настройки', 'uk': 'Налаштування', 'tr': 'Ayarlar', 'zh': '设置', 'ja': '設定', 'ko': '설정'}.items(): TRANSLATIONS.get(_c, {})['menu_settings'] = _t
