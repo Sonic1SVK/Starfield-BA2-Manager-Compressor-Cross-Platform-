@@ -11,7 +11,7 @@ import sys
 import tempfile
 import urllib.request
 from pathlib import Path
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.5.0"
 GITHUB_REPO = "Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-"
 GITHUB_RELEASES_URL = "/".join(["https:/", "github.com", GITHUB_REPO, "releases"])
 GITHUB_API_LATEST = "/".join(["https:/", "api" + "." + "github.com", "repos", GITHUB_REPO, "releases", "latest"])
@@ -31,6 +31,7 @@ import ispc_texcomp
 import texture2ddecoder
 
 import ba2_core
+import bsa_core
 import ba2_audio
 import ba2_lang
 
@@ -623,9 +624,9 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, self.t("done"), self.t("assoc_ok"))
         except Exception as e: QMessageBox.critical(self, self.t("error"), self.t("assoc_err").format(e))
     def _compare_two_archives(self):
-        p1 = self.current_archive.path if self.current_archive else QFileDialog.getOpenFileName(self, self.t("dlg_open"), self.cfg.get("last_archive", str(Path.home())), "BA2 (*.ba2 *.BA2)")[0]
+        p1 = self.current_archive.path if self.current_archive else QFileDialog.getOpenFileName(self, self.t("dlg_open"), self.cfg.get("last_archive", str(Path.home())), "Bethesda Archives (*.ba2 *.BA2 *.bsa *.BSA)")[0]
         if not p1: return
-        p2, _ = QFileDialog.getOpenFileName(self, self.t("compare"), str(Path(p1).parent), "BA2 (*.ba2 *.BA2)")
+        p2, _ = QFileDialog.getOpenFileName(self, self.t("compare"), str(Path(p1).parent), "Bethesda Archives (*.ba2 *.BA2 *.bsa *.BSA)")
         if not p2: return
         try:
             a1 = ba2_core.BA2Archive(p1); a1.parse(); a2 = ba2_core.BA2Archive(p2); a2.parse()
@@ -952,7 +953,7 @@ class MainWindow(QMainWindow):
 
     def open_archive_from_path(self, path: str):
         try:
-            arc = ba2_core.BA2Archive(path)
+            arc = bsa_core.BSAArchive(path) if path.lower().endswith(".bsa") else ba2_core.BA2Archive(path)
             arc.parse()
         except Exception as e:
             QMessageBox.critical(self, self.t("error"), str(e))
@@ -1218,7 +1219,7 @@ class MainWindow(QMainWindow):
         def compare_archive():
             other_path, _ = QFileDialog.getOpenFileName(
                 dialog, "Vyber BA2 vytvorený iným kompresorom", str(Path(archive.path).parent),
-                "BA2 (*.ba2 *.BA2)"
+                "Bethesda Archives (*.ba2 *.BA2 *.bsa *.BSA)"
             )
             if not other_path:
                 return

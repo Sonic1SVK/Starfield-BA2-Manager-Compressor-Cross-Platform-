@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.5.0] - 2026-12-15
+### Added
+- **Skyrim & Bethesda `.bsa` Archive Support (`v103 / v104 / v105`):** Added `bsa_core.py` to open, browse, preview DDS/audio files, and extract `.bsa` archives for **Skyrim LE (zlib)**, **Skyrim SE/AE/VR (LZ4)**, **Oblivion**, **Fallout 3**, and **Fallout: New Vegas**.
+
 ## [v2.4.0] - 2026-12-15
 ### Added
 - **Help Menu (`About` & `Check for Updates`):** Displays current build (`v2.4.0`), repository link, and checks GitHub Releases API for newer versions.
