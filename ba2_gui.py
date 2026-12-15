@@ -9,7 +9,12 @@ import subprocess
 import struct
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
+APP_VERSION = "2.4.0"
+GITHUB_REPO = "Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-"
+GITHUB_RELEASES_URL = f"https://github.com{GITHUB_REPO}/releases"
+GITHUB_API_LATEST = f"https://github.com{GITHUB_REPO}/releases/latest"
 
 from PyQt6.QtCore import Qt, QThread, QObject, pyqtSignal, QDir, QUrl, QTimer
 from PyQt6.QtGui import (
@@ -20,7 +25,7 @@ from PyQt6.QtWidgets import (
     QMenu, QTreeView, QTreeWidget, QTreeWidgetItem, QPushButton,
     QLabel, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QCheckBox, QProgressBar,
     QFileDialog, QMessageBox, QSplitter, QGroupBox, QToolBar,
-    QAbstractItemView, QHeaderView, QInputDialog, QPlainTextEdit, QScrollArea, QSizePolicy,
+    QAbstractItemView, QHeaderView, QInputDialog, QPlainTextEdit, QScrollArea, QSizePolicy, QListWidget,
 )
 import ispc_texcomp
 import texture2ddecoder
@@ -108,6 +113,7 @@ class ArchiveTree(QTreeWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setWindowIcon(_load_app_icon())
         self.setAcceptDrops(True)
         self.setDragDropMode(QAbstractItemView.DragDropMode.DropOnly)
 
@@ -219,17 +225,34 @@ class MainWindow(QMainWindow):
         self.act_play_audio = QAction("▶️ Play Audio", self, triggered=self.play_audio)
         self.act_stop_audio = QAction("⏹️ Stop Audio", self, triggered=self.stop_audio)
         self.tools_menu.addAction(self.act_play_audio)
+        self.act_compare_ba2 = QAction(self, triggered=self._compare_two_archives)
         self.tools_menu.addAction(self.act_stop_audio)
+        self.tools_menu.addSeparator()
+        self.tools_menu.addAction(self.act_compare_ba2)
 
         self.settings_menu = menubar.addMenu("&Settings")
         self.act_compress = QAction(self, checkable=True, triggered=self._save_config)
         self.act_compress.setChecked(bool(self.cfg.get("compress", False)))
         self.act_use_root = QAction(self, checkable=True, triggered=self._save_config)
         self.act_use_root.setChecked(bool(self.cfg.get("use_root", True)))
+        self.act_show_quick = QAction(self, checkable=True, triggered=self._toggle_quick_access)
+        self.act_show_quick.setChecked(bool(self.cfg.get("show_quick_access", True)))
+        self.act_manage_qa = QAction(self, triggered=self._manage_custom_quick_access)
+        self.act_assoc_ba2 = QAction(self, triggered=self._associate_ba2_files)
         self.settings_menu.addAction(self.act_use_root)
+        self.settings_menu.addAction(self.act_show_quick)
+        self.settings_menu.addAction(self.act_manage_qa)
+        self.settings_menu.addSeparator()
+        self.settings_menu.addAction(self.act_assoc_ba2)
 
         self.lang_menu = menubar.addMenu("&Language")
         self._build_language_menu(self.lang_menu)
+        self.help_menu = menubar.addMenu("&Help")
+        self.act_update = QAction(self, triggered=self._check_for_updates)
+        self.act_about = QAction(self, triggered=self._show_about_dialog)
+        self.help_menu.addAction(self.act_update)
+        self.help_menu.addSeparator()
+        self.help_menu.addAction(self.act_about)
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -286,7 +309,7 @@ class MainWindow(QMainWindow):
         self.search_input.textChanged.connect(self.filter_tree)
         search_layout.addWidget(self.search_input, 2)
 
-        search_layout.addWidget(QLabel("Mode:"))
+        self.lbl_mode = QLabel(self.t("mode_label")); search_layout.addWidget(self.lbl_mode)
         self.search_mode_combo = QComboBox()
         self.search_mode_combo.addItems(["Text", "Wildcard", "Regex"])
         self.search_mode_combo.setCurrentText(self.cfg.get("search_mode", "Text"))
@@ -316,7 +339,7 @@ class MainWindow(QMainWindow):
         self.fs_model.setRootPath(source_root)
         self.fs_model.setFilter(
             QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot
-            | QDir.Filter.Hidden | QDir.Filter.System
+            
         )
 
         self.fs_tree = QTreeView()
@@ -355,17 +378,26 @@ class MainWindow(QMainWindow):
         fs_splitter.setStretchFactor(1, 2)
         fs_layout.addWidget(fs_splitter, 1)
 
-        quick_group = QGroupBox("Quick Access")
-        quick_lay = QVBoxLayout(quick_group)
-        quick_lay.setContentsMargins(6, 4, 6, 4)
-        quick_lay.setSpacing(3)
-        for label, sub in (("🖥️ Desktop", "Desktop"), ("📄 Documents", "Documents"), ("📥 Downloads", "Downloads"), ("🏠 Home", "")):
-            btn_q = QPushButton(label)
+        self.quick_group = QGroupBox(self.t("quick_access"))
+        self.quick_lay = QVBoxLayout(self.quick_group)
+        self.quick_lay.setContentsMargins(6, 4, 6, 4)
+        self.quick_lay.setSpacing(3)
+        self._qa_buttons = {}
+        self._qa_custom_widgets = []
+        for key, sub in (("qa_desktop", "Desktop"), ("qa_docs", "Documents"), ("qa_downloads", "Downloads"), ("qa_home", "")):
+            btn_q = QPushButton(self.t(key))
             btn_q.setStyleSheet("text-align: left; padding: 3px 8px;")
             btn_q.setToolTip(str(Path.home() / sub if sub else Path.home()))
             btn_q.clicked.connect(lambda _c, s=sub: self._jump_to_user_folder(s))
-            quick_lay.addWidget(btn_q)
-        fs_layout.addWidget(quick_group)
+            self.quick_lay.addWidget(btn_q)
+            self._qa_buttons[key] = btn_q
+        self.btn_qa_add = QPushButton(self.t("qa_add_btn"))
+        self.btn_qa_add.setStyleSheet("text-align: left; padding: 3px 8px; font-style: italic;")
+        self.btn_qa_add.clicked.connect(self._add_custom_quick_folder)
+        self.quick_lay.addWidget(self.btn_qa_add)
+        self._rebuild_custom_quick_buttons()
+        self.quick_group.setVisible(bool(self.cfg.get("show_quick_access", True)))
+        fs_layout.addWidget(self.quick_group)
         splitter.addWidget(self.fs_group)
 
         self.archive_group = QGroupBox(self.t("archive_contents"))
@@ -429,6 +461,16 @@ class MainWindow(QMainWindow):
         self.act_zip_selected.setText("ZIP")
         self.act_compress.setText(self.t("compress"))
         self.act_use_root.setText(self.t("use_root"))
+        self.act_show_quick.setText(self.t("show_quick_access"))
+        self.act_manage_qa.setText(self.t("manage_custom_qa"))
+        self.act_assoc_ba2.setText(self.t("act_assoc_ba2"))
+        self.act_compare_ba2.setText(self.t("act_compare_ba2"))
+        self.help_menu.setTitle(self.t("menu_help"))
+        self.act_update.setText(self.t("act_update"))
+        self.act_about.setText(self.t("act_about"))
+        self.btn_qa_add.setText(self.t("qa_add_btn"))
+        self.quick_group.setTitle(self.t("quick_access"))
+        for k, btn in self._qa_buttons.items(): btn.setText(self.t(k))
         self.lang_menu.setTitle(self.t("language").rstrip(":"))
 
         self.btn_open.setText(self.t("open"))
@@ -455,6 +497,7 @@ class MainWindow(QMainWindow):
         self.also_zip_cb.setText(self.t("also_zip"))
 
         self.lbl_search.setText(self.t("search"))
+        self.lbl_mode.setText(self.t("mode_label"))
         self.lbl_comp.setText(" " + self.t("comp_lbl") + " ")
         for i, k in enumerate(("comp_0", "comp_1", "comp_3", "comp_6", "comp_9")):
             self.comp_level_combo.setItemText(i, self.t(k))
@@ -478,6 +521,7 @@ class MainWindow(QMainWindow):
         self.cfg["comp_level"] = lvl
         self.cfg["dx10_v3"] = (self.dx10_ver_combo.currentIndex() == 1)
         self.cfg["use_root"] = self.act_use_root.isChecked()
+        self.cfg["show_quick_access"] = self.act_show_quick.isChecked()
         self.cfg["search_mode"] = self.search_mode_combo.currentText()
         self.cfg["also_zip"] = self.also_zip_cb.isChecked()
         save_config(self.cfg)
@@ -500,6 +544,98 @@ class MainWindow(QMainWindow):
         if idx.isValid():
             self.fs_tree.setCurrentIndex(idx)
 
+    def _toggle_quick_access(self):
+        self.quick_group.setVisible(self.act_show_quick.isChecked()); self._save_config()
+    def _rebuild_custom_quick_buttons(self):
+        for w in self._qa_custom_widgets: self.quick_lay.removeWidget(w); w.deleteLater()
+        self._qa_custom_widgets.clear(); idx = self.quick_lay.indexOf(self.btn_qa_add)
+        for item in self.cfg.get("custom_quick_folders", []):
+            name = item.get("name") or Path(item.get("path", "")).name; path = item.get("path", "")
+            if not path: continue
+            btn = QPushButton(name); btn.setStyleSheet("text-align: left; padding: 3px 8px;"); btn.setToolTip(path)
+            btn.clicked.connect(lambda _c, p=path: self._jump_to_abs_folder(p))
+            btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            btn.customContextMenuRequested.connect(lambda pos, b=btn, p=path: self._on_custom_qa_ctx(b, pos, p))
+            self.quick_lay.insertWidget(idx, btn); idx += 1; self._qa_custom_widgets.append(btn)
+    def _on_custom_qa_ctx(self, btn, pos, path: str):
+        m = QMenu(self); act_del = m.addAction(self.t("qa_remove_btn"))
+        if m.exec(btn.mapToGlobal(pos)) == act_del:
+            self.cfg["custom_quick_folders"] = [x for x in self.cfg.get("custom_quick_folders", []) if x.get("path") != path]
+            save_config(self.cfg); self._rebuild_custom_quick_buttons()
+    def _add_custom_quick_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, self.t("dlg_src"), self.cfg.get("last_src", str(Path.home())))
+        if not folder: return
+        dn = Path(folder).name or folder
+        lbl, ok = QInputDialog.getText(self, self.t("qa_dlg_title"), self.t("qa_name_prompt"), text=dn)
+        if not ok: return
+        items = [x for x in self.cfg.get("custom_quick_folders", []) if x.get("path") != folder]
+        items.append({"name": lbl.strip() or dn, "path": folder})
+        self.cfg["custom_quick_folders"] = items; save_config(self.cfg); self._rebuild_custom_quick_buttons()
+    def _manage_custom_quick_access(self):
+        dlg = QDialog(self); dlg.setWindowTitle(self.t("qa_dlg_title")); dlg.setMinimumWidth(480)
+        lay = QVBoxLayout(dlg); lst = QListWidget(); lay.addWidget(lst)
+        def ref():
+            lst.clear()
+            for x in self.cfg.get("custom_quick_folders", []): lst.addItem(f"{x.get('name','')} - {x.get('path','')}")
+        ref(); row = QHBoxLayout(); b_add = QPushButton(self.t("qa_add_btn")); b_rem = QPushButton(self.t("qa_remove_btn"))
+        row.addWidget(b_add); row.addWidget(b_rem); lay.addLayout(row)
+        b_add.clicked.connect(lambda: (self._add_custom_quick_folder(), ref()))
+        def rem():
+            i = lst.currentRow(); items = self.cfg.get("custom_quick_folders", [])
+            if 0 <= i < len(items): items.pop(i); self.cfg["custom_quick_folders"] = items; save_config(self.cfg); self._rebuild_custom_quick_buttons(); ref()
+        b_rem.clicked.connect(rem)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close); bb.rejected.connect(dlg.reject); lay.addWidget(bb); dlg.exec()
+    def _jump_to_abs_folder(self, folder_path: str):
+        p = Path(folder_path)
+        if not p.exists(): QMessageBox.warning(self, self.t("warning"), f"{self.t('bad_src')}\n{folder_path}"); return
+        self._expand_fs_path(str(p)); idx = self.fs_model.index(str(p))
+        if idx.isValid(): self.fs_tree.setCurrentIndex(idx)
+    def _show_about_dialog(self):
+        body = self.t("about_body").format(ver=APP_VERSION)
+        QMessageBox.about(self, self.t("act_about").rstrip("."), f"{body}<br><br><a href='{GITHUB_RELEASES_URL}'>{GITHUB_RELEASES_URL}</a>")
+    def _check_for_updates(self):
+        try:
+            req = urllib.request.Request(GITHUB_API_LATEST, headers={"User-Agent": f"StarfieldBA2Studio/{APP_VERSION}"})
+            with urllib.request.urlopen(req, timeout=8) as resp: data = json.loads(resp.read().decode("utf-8", "replace"))
+            tag = str(data.get("tag_name", "")).lstrip("vV").strip(); url = data.get("html_url") or GITHUB_RELEASES_URL
+            if not tag or tag == APP_VERSION: QMessageBox.information(self, self.t("done"), self.t("upd_latest").format(ver=APP_VERSION)); return
+            if QMessageBox.question(self, self.t("act_update").rstrip("."), self.t("upd_avail").format(latest=tag, ver=APP_VERSION), QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+                QDesktopServices.openUrl(QUrl(url))
+        except Exception as e: QMessageBox.warning(self, self.t("error"), self.t("upd_err").format(e))
+    def _associate_ba2_files(self):
+        try:
+            if sys.platform.startswith("win"):
+                import winreg
+                if getattr(sys, "frozen", False): cmd, icon = f'"{sys.executable}" "%1"', f'"{sys.executable}",0'
+                else:
+                    pyw = Path(sys.executable).with_name("pythonw.exe"); exe = str(pyw) if pyw.exists() else sys.executable
+                    cmd, icon = f'"{exe}" "{os.path.abspath(__file__)}" "%1"', f'"{exe}",0'
+                pid = "StarfieldBA2Studio.ba2"
+                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\.ba2") as k: winreg.SetValueEx(k, "", 0, winreg.REG_SZ, pid)
+                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{pid}") as k: winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "Starfield BA2 Archive")
+                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{pid}\DefaultIcon") as k: winreg.SetValueEx(k, "", 0, winreg.REG_SZ, icon)
+                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{pid}\shell\open\command") as k: winreg.SetValueEx(k, "", 0, winreg.REG_SZ, cmd)
+                import ctypes; ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+            else:
+                ad = Path.home() / ".local/share/applications"; ad.mkdir(parents=True, exist_ok=True)
+                ec = f'"{sys.executable}" %f' if getattr(sys, "frozen", False) else f'"{sys.executable}" "{os.path.abspath(__file__)}" %f'
+                (ad / "starfield-ba2-studio.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Starfield BA2 Studio\nExec={ec}\nMimeType=application/x-ba2;\nCategories=Utility;\n", encoding="utf-8")
+                subprocess.run(["xdg-mime", "default", "starfield-ba2-studio.desktop", "application/x-ba2"], check=False)
+            QMessageBox.information(self, self.t("done"), self.t("assoc_ok"))
+        except Exception as e: QMessageBox.critical(self, self.t("error"), self.t("assoc_err").format(e))
+    def _compare_two_archives(self):
+        p1 = self.current_archive.path if self.current_archive else QFileDialog.getOpenFileName(self, self.t("dlg_open"), self.cfg.get("last_archive", str(Path.home())), "BA2 (*.ba2 *.BA2)")[0]
+        if not p1: return
+        p2, _ = QFileDialog.getOpenFileName(self, self.t("compare"), str(Path(p1).parent), "BA2 (*.ba2 *.BA2)")
+        if not p2: return
+        try:
+            a1 = ba2_core.BA2Archive(p1); a1.parse(); a2 = ba2_core.BA2Archive(p2); a2.parse()
+            res = ba2_core.compare_archives(a1, a2)
+            txt = f"A: {Path(p1).name}\nB: {Path(p2).name}\n{self.t('cmp_summary').format(len(res['new']), len(res['removed']), len(res['changed']), res['same'])}\n\nNew: {len(res['new'])}\n" + "\n".join(res["new"][:100]) + f"\n\nRemoved: {len(res['removed'])}\n" + "\n".join(res["removed"][:100]) + f"\n\nChanged: {len(res['changed'])}\n" + "\n".join(res["changed"][:100])
+            dlg = QDialog(self); dlg.setWindowTitle(self.t("act_compare_ba2")); dlg.resize(680, 520); lay = QVBoxLayout(dlg)
+            box = QPlainTextEdit(); box.setReadOnly(True); box.setPlainText(txt); lay.addWidget(box)
+            bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close); bb.rejected.connect(dlg.reject); lay.addWidget(bb); dlg.exec()
+        except Exception as e: QMessageBox.critical(self, self.t("error"), str(e))
     def _expand_fs_path(self, path: str):
         target = Path(path).expanduser()
         if not target.is_dir():
@@ -526,8 +662,8 @@ class MainWindow(QMainWindow):
             base_dir = target_path
 
         menu = QMenu(self)
-        act_new_dir = menu.addAction("📁 Nový priečinok / New Folder…")
-        act_rename = menu.addAction("✏️ Premenovať / Rename…") if index.isValid() else None
+        act_new_dir = menu.addAction(f"📁 {self.t('ctx_new_folder')}")
+        act_rename = menu.addAction(f"✏️ {self.t('ctx_rename')}") if index.isValid() else None
         menu.addSeparator()
         act_cut = menu.addAction(self.t("ctx_cut", "✂️ Cut")) if index.isValid() else None
         act_copy = menu.addAction(self.t("ctx_copy", "📋 Copy")) if index.isValid() else None
@@ -537,12 +673,12 @@ class MainWindow(QMainWindow):
         act_new_gnrl = None
         act_new_dx10 = None
         if index.isValid():
-            act_add_ba2 = menu.addAction("➕ Pridať do otvoreného BA2 / Add to open BA2…")
+            act_add_ba2 = menu.addAction(f"➕ {self.t('ctx_add_ba2')}")
             act_add_ba2.setEnabled(self.current_archive is not None)
             act_new_gnrl = menu.addAction(self.t("ctx_new_gnrl", "📦 Create BA2 (GNRL)..."))
             act_new_dx10 = menu.addAction(self.t("ctx_new_dx10", "🖼️ Create BA2 (DX10)..."))
             menu.addSeparator()
-        act_open_fm = menu.addAction("🗂️ Otvoriť v správcovi súborov")
+        act_open_fm = menu.addAction(f"🗂️ {self.t('ctx_open_fm')}")
 
         chosen = menu.exec(self.fs_tree.viewport().mapToGlobal(pos))
         if not chosen:
