@@ -567,3 +567,5 @@ for _k, _v in _D.items():
         TRANSLATIONS[_k].update(_v)
 
 for _c, _t in {'en': 'Settings', 'sk': 'Nastavenia', 'cs': 'Nastavení', 'pl': 'Ustawienia', 'de': 'Einstellungen', 'fr': 'Paramètres', 'es': 'Ajustes', 'pt': 'Configurações', 'it': 'Impostazioni', 'ru': 'Настройки', 'uk': 'Налаштування', 'tr': 'Ayarlar', 'zh': '设置', 'ja': '設定', 'ko': '설정'}.items(): TRANSLATIONS.get(_c, {})['menu_settings'] = _t
+
+for _v in TRANSLATIONS.values(): _v["title"] = "Starfield BA2 Studio"
