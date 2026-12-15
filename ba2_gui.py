@@ -334,6 +334,7 @@ class MainWindow(QMainWindow):
         self.fs_group = QGroupBox(self.t("file_browser"))
         fs_layout = QVBoxLayout(self.fs_group)
         self.fs_model = QFileSystemModel()
+        self.fs_model.setOption(QFileSystemModel.Option.DontUseCustomDirectoryIcons, True)
         start_dir = self.cfg.get("dir_open") or self.cfg.get("last_archive") or str(Path.home())
         source_root = "" if os.name == "nt" else QDir.rootPath()
         self.fs_model.setRootPath(source_root)
@@ -530,10 +531,7 @@ class MainWindow(QMainWindow):
         base = Path.home() / subfolder if subfolder else Path.home()
         if not base.exists():
             base = Path.home()
-        self._expand_fs_path(str(base))
-        idx = self.fs_model.index(str(base))
-        if idx.isValid():
-            self.fs_tree.setCurrentIndex(idx)
+        self._jump_to_abs_folder(str(base))
 
     def _jump_to_user_folder(self, subfolder: str):
         base = Path.home() / subfolder if subfolder else Path.home()
@@ -588,8 +586,14 @@ class MainWindow(QMainWindow):
     def _jump_to_abs_folder(self, folder_path: str):
         p = Path(folder_path)
         if not p.exists(): QMessageBox.warning(self, self.t("warning"), f"{self.t('bad_src')}\n{folder_path}"); return
-        self._expand_fs_path(str(p)); idx = self.fs_model.index(str(p))
-        if idx.isValid(): self.fs_tree.setCurrentIndex(idx)
+        target = str(p)
+        def _go():
+            idx = self.fs_model.index(target)
+            if idx.isValid():
+                self.fs_tree.setCurrentIndex(idx)
+                self.fs_tree.expand(idx)
+                self.fs_tree.scrollTo(idx, QAbstractItemView.ScrollHint.PositionAtCenter)
+        QTimer.singleShot(0, _go)
     def _show_about_dialog(self):
         body = self.t("about_body").format(ver=APP_VERSION)
         QMessageBox.about(self, self.t("act_about").rstrip("."), f"{body}<br><br><a href='{GITHUB_RELEASES_URL}'>{GITHUB_RELEASES_URL}</a>")
