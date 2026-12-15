@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, QObject, pyqtSignal, QDir, QUrl, QTimer
 from PyQt6.QtGui import (
-    QAction, QDesktopServices, QDragEnterEvent, QDropEvent, QFileSystemModel, QImage, QPixmap,
+    QAction, QDesktopServices, QDragEnterEvent, QDropEvent, QFileSystemModel, QIcon, QImage, QPixmap,
 )
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
