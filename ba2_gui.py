@@ -136,6 +136,15 @@ class ArchiveTree(QTreeWidget):
 DDS_INLINE_LIMIT = 64 * 1024 * 1024   # väčšie DDS sa v rýchlom náhľade nenačítavajú
 
 
+def _load_app_icon() -> QIcon:
+    base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    for name in ("app_icon.ico", "app_icon.png"):
+        p = base_dir / name
+        if p.exists():
+            return QIcon(str(p))
+    return QIcon()
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -1574,6 +1583,7 @@ def _install_excepthook():
 
 def main():
     app = QApplication(sys.argv)
+    app.setWindowIcon(_load_app_icon())
     _install_excepthook()
     app.setStyle("Fusion")
     window = MainWindow()

@@ -1,5 +1,5 @@
 @echo off
-pyinstaller --noconfirm --onefile --windowed ^
+pyinstaller --noconfirm --onefile --windowed ^ --icon="app_icon.ico" --add-data="app_icon.ico;." --add-data="app_icon.png;."
   --name "Starfield-BA2-Manager" ^
   --hidden-import "ba2_core" ^
   --hidden-import "ba2_audio" ^
