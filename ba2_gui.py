@@ -198,6 +198,8 @@ class MainWindow(QMainWindow):
         self.act_exit = QAction("Exit", self, triggered=self.close)
         self.file_menu.addAction(self.act_open_archive)
         self.file_menu.addMenu(self._recent_files_menu)
+        self.act_compare_ba2 = QAction(self, triggered=self._compare_two_archives)
+        self.file_menu.addAction(self.act_compare_ba2)
         self.file_menu.addSeparator()
         self.file_menu.addAction(self.act_exit)
 
@@ -225,10 +227,7 @@ class MainWindow(QMainWindow):
         self.act_play_audio = QAction("▶️ Play Audio", self, triggered=self.play_audio)
         self.act_stop_audio = QAction("⏹️ Stop Audio", self, triggered=self.stop_audio)
         self.tools_menu.addAction(self.act_play_audio)
-        self.act_compare_ba2 = QAction(self, triggered=self._compare_two_archives)
         self.tools_menu.addAction(self.act_stop_audio)
-        self.tools_menu.addSeparator()
-        self.tools_menu.addAction(self.act_compare_ba2)
 
         self.settings_menu = menubar.addMenu("&Settings")
         self.act_compress = QAction(self, checkable=True, triggered=self._save_config)
@@ -502,7 +501,7 @@ class MainWindow(QMainWindow):
         for i, k in enumerate(("comp_0", "comp_1", "comp_3", "comp_6", "comp_9")):
             self.comp_level_combo.setItemText(i, self.t(k))
         self.archive_tree.setHeaderLabels([
-            self.t("col_path"), "Type", self.t("col_size"), self.t("col_packed")
+            self.t("col_path"), self.t("col_type"), self.t("col_size"), self.t("col_packed")
         ])
 
     def _selected_comp_params(self):
