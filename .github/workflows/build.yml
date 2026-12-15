@@ -28,7 +28,9 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python -u test_gui_auto.py
       - name: Build Windows EXE
-        run: .\build.bat
+        run: |
+          .\build.bat
+          if (!(Test-Path "dist\Starfield-BA2-Manager.exe")) { throw "EXE was not created!" }
       - name: Bundle vgmstream-cli for Windows
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
