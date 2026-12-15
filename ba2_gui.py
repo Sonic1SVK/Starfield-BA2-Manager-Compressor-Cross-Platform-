@@ -13,8 +13,8 @@ import urllib.request
 from pathlib import Path
 APP_VERSION = "2.4.0"
 GITHUB_REPO = "Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-"
-GITHUB_RELEASES_URL = "https://github.com" + GITHUB_REPO + "/releases"
-GITHUB_API_LATEST = "https://github.com" + GITHUB_REPO + "/releases/latest"
+GITHUB_RELEASES_URL = "/".join(["https:/", "github.com", GITHUB_REPO, "releases"])
+GITHUB_API_LATEST = "/".join(["https:/", "https://github.com", "repos", GITHUB_REPO, "releases", "latest"])
 
 from PyQt6.QtCore import Qt, QThread, QObject, pyqtSignal, QDir, QUrl, QTimer
 from PyQt6.QtGui import (
