@@ -28,6 +28,47 @@ Cross-platform **BA2 & BSA archive manager, extractor, repacker, and compressor*
    pip install -r requirements.txt
    python ba2_gui.py
    ```
+## Python API (`ba2_core` & `bsa_core`)
+
+Both core modules have zero GUI dependencies and can be imported directly in your own Python build or validation scripts:
+
+### Reading & Extracting (`.ba2` and `.bsa`)
+```python
+from ba2_core import BA2Archive, compare_archives, zip_entries
+from bsa_core import BSAArchive
+
+# Open and extract a BA2 or BSA archive safely (with path-traversal protection)
+arc = BA2Archive("MyMod - Main.ba2")   # or BSAArchive("Skyrim - Misc.bsa")
+entries = arc.parse()
+arc.extract(entries, "./extracted_out")
+
+# Read a single entry into memory
+with open(arc.path, "rb") as f:
+    raw_bytes = arc.read_entry(f, entries[0])
+
+# Export selected entries directly to a ZIP file
+zip_entries(arc, entries, "MyMod.zip", path_sep="/")
+```
+
+### Creating, Repacking & Comparing `.ba2` Archives
+```python
+from ba2_core import collect_files, create_ba2, create_ba2_dx10, add_to_ba2, BA2Archive, compare_archives
+
+# Pack a Data-structured folder into Starfield BA2 v2 (GNRL) or v3 (DX10 LZ4)
+files = collect_files("./MyMod/Data", use_root=True)
+create_ba2(files, "MyMod - Main.ba2", compress=True, comp_level=6, ba2_version=2)
+create_ba2_dx10(files, "MyMod - Textures.ba2", compress=True, dx10_v3=True, ba2_version=3)
+
+# Add or replace files in an existing BA2 (automatically enforces level 0 if .wem is present)
+arc = BA2Archive("MyMod - Main.ba2")
+arc.parse()
+add_to_ba2(arc, [("./new_script.pex", "Scripts/new_script.pex")])
+
+# Compare two BA2 or BSA archives
+a1, a2 = BA2Archive("old.ba2"), BA2Archive("new.ba2")
+a1.parse(); a2.parse()
+diff = compare_archives(a1, a2)  # {"new": [...], "removed": [...], "changed": [...], "same": int}
+```
 
 ## License
 See `LICENSE` for details.
