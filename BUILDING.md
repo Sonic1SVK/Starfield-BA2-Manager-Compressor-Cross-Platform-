@@ -1,50 +1,40 @@
-# Building Standalone Executables (PyInstaller)
+# Building Standalone Executables
 
-You can package **Starfield BA2 Manager** into a standalone executable that requires no Python installation on the target machine.
+You can package **Starfield BA2 Studio** into a standalone executable that requires no Python installation on the target machine.
 
-## Install PyInstaller
+## Build on Windows (Nuitka)
 
-```bash
-pip install pyinstaller
+Install dependencies including Nuitka and run `build.bat` from Command Prompt or PowerShell:
+
+```bat
+pip install -r requirements.txt nuitka ordered-set zstandard
+build.bat
 ```
 
-## Build on Linux
+The compiled executable will be output to `dist\Starfield-BA2-Manager.exe`.
 
-Run the included build script:
+## Build on Linux (PyInstaller)
+
+Install dependencies and run the included build script:
 
 ```bash
+pip install -r requirements.txt pyinstaller
 chmod +x build.sh
 ./build.sh
 ```
 
 The compiled binary will be output to `dist/Starfield-BA2-Manager`.
 
-## Build on Windows
+## Build Linux AppImage, DEB & Flatpak
 
-Run `build.bat` from Command Prompt or PowerShell:
-
-```bat
-build.bat
-```
-
-The compiled executable will be output to `dist\Starfield-BA2-Manager.exe`.
-
-## Build Linux AppImage
-
-Install the Linux dependencies and PyInstaller, then build the executable:
-
-```bash
-pip install -r requirements.txt pyinstaller
-./build.sh
-```
-
-Install `appimagetool`, then create the AppImage:
+After building the Linux binary with `./build.sh`:
 
 ```bash
 APPIMAGETOOL=/path/to/appimagetool ./build_appimage.sh
+./build_deb.sh
+./build_flatpak.sh
 ```
 
-The output is `dist/Starfield-BA2-Manager-x86_64.AppImage`. If `vgmstream-cli`
-and its shared libraries are in `dist/`, they are included for audio preview.
+The outputs are placed in `dist/` (`Starfield-BA2-Manager-x86_64.AppImage`, `.deb`, and `.flatpak`). If `vgmstream-cli` and its shared libraries are in `dist/`, they are included for audio preview.
 
 > **Tip:** To bundle `.wem` audio support into your release archive, place `vgmstream-cli` (and its `.dll` files on Windows) inside the `dist/` folder next to the compiled executable before zipping it for distribution.
