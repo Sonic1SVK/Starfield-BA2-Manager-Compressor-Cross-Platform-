@@ -120,7 +120,7 @@ jobs:
       - name: Download appimagetool
         run: |
           curl --fail --location --retry 3 \
-            https://github.com \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
             --output "$RUNNER_TEMP/appimagetool-x86_64.AppImage"
           echo "b90f4a8b18967545fda78a445b27680a1642f1ef9488ced28b65398f2be7add2  $RUNNER_TEMP/appimagetool-x86_64.AppImage" | sha256sum --check
           chmod +x "$RUNNER_TEMP/appimagetool-x86_64.AppImage"
