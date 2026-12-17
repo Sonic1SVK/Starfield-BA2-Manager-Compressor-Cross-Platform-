@@ -163,7 +163,7 @@ class MainWindow(QMainWindow):
         self.lang_code = lang_code
         self.tr_dict = ba2_lang.get(self.lang_code)
 
-        self.current_archive: ba2_core.BA2Archive | None = None
+        self.current_archive: ba2_core.BA2Archive | bsa_core.BSAArchive | None = None
         self.audio_player = ba2_audio.Player()
         self.audio_tmp_dir = tempfile.mkdtemp(prefix="ba2_audio_")
         self._thread: QThread | None = None
@@ -292,7 +292,6 @@ class MainWindow(QMainWindow):
         self.comp_level_combo = QComboBox()
         self.comp_level_combo.addItems(["0: No compression", "1: Fast (lvl 1)", "3: Low (lvl 3)", "6: Standard / CK (lvl 6)", "9: High (lvl 9)"])
         self.comp_level_combo.setCurrentIndex({0: 0, 1: 1, 3: 2, 6: 3, 9: 4}.get(int(self.cfg["comp_level"][0] if isinstance(self.cfg.get("comp_level"), list) else self.cfg.get("comp_level", 6)), 3))
-        # The selected level is the source of truth for whether compression is enabled.
         self.act_compress.setChecked(self.comp_level_combo.currentIndex() > 0)
         self.comp_level_combo.currentIndexChanged.connect(self._on_comp_level_changed)
         self.dx10_ver_combo = QComboBox()
@@ -300,7 +299,6 @@ class MainWindow(QMainWindow):
         self.dx10_ver_combo.setEnabled(self.comp_level_combo.currentIndex() > 0)
         self.dx10_ver_combo.setCurrentIndex(1 if self.cfg.get("dx10_v3", False) else 0)
         self.dx10_ver_combo.currentIndexChanged.connect(self._save_config)
-        
 
         search_layout = QHBoxLayout()
         self.lbl_search = QLabel()
@@ -309,7 +307,8 @@ class MainWindow(QMainWindow):
         self.search_input.textChanged.connect(self.filter_tree)
         search_layout.addWidget(self.search_input, 2)
 
-        self.lbl_mode = QLabel(self.t("mode_label")); search_layout.addWidget(self.lbl_mode)
+        self.lbl_mode = QLabel(self.t("mode_label"))
+        search_layout.addWidget(self.lbl_mode)
         self.search_mode_combo = QComboBox()
         self.search_mode_combo.addItems(["Text", "Wildcard", "Regex"])
         self.search_mode_combo.setCurrentText(self.cfg.get("search_mode", "Text"))
@@ -319,8 +318,6 @@ class MainWindow(QMainWindow):
         search_layout.addWidget(self.lbl_comp)
         search_layout.addWidget(self.comp_level_combo)
         search_layout.addWidget(self.dx10_ver_combo)
-
-
 
         self.also_zip_cb = QCheckBox("Also ZIP")
         self.also_zip_cb.setChecked(bool(self.cfg.get("also_zip", False)))
@@ -340,7 +337,6 @@ class MainWindow(QMainWindow):
         self.fs_model.setRootPath(source_root)
         self.fs_model.setFilter(
             QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot
-            
         )
 
         self.fs_tree = QTreeView()
@@ -423,7 +419,6 @@ class MainWindow(QMainWindow):
 
         self.status_label = QLabel()
         self.statusBar().addWidget(self.status_label, 1)
-
     # ── Languages ─────────────────────────────────────────────
 
     def _build_language_menu(self, menu: QMenu):
@@ -531,12 +526,6 @@ class MainWindow(QMainWindow):
         base = Path.home() / subfolder if subfolder else Path.home()
         if not base.exists():
             base = Path.home()
-        self._jump_to_abs_folder(str(base))
-
-    def _jump_to_user_folder(self, subfolder: str):
-        base = Path.home() / subfolder if subfolder else Path.home()
-        if not base.exists():
-            base = Path.home()
         self._expand_fs_path(str(base))
         idx = self.fs_model.index(str(base))
         if idx.isValid():
@@ -544,6 +533,7 @@ class MainWindow(QMainWindow):
 
     def _toggle_quick_access(self):
         self.quick_group.setVisible(self.act_show_quick.isChecked()); self._save_config()
+
     def _rebuild_custom_quick_buttons(self):
         for w in self._qa_custom_widgets: self.quick_lay.removeWidget(w); w.deleteLater()
         self._qa_custom_widgets.clear(); idx = self.quick_lay.indexOf(self.btn_qa_add)
@@ -555,11 +545,13 @@ class MainWindow(QMainWindow):
             btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             btn.customContextMenuRequested.connect(lambda pos, b=btn, p=path: self._on_custom_qa_ctx(b, pos, p))
             self.quick_lay.insertWidget(idx, btn); idx += 1; self._qa_custom_widgets.append(btn)
+
     def _on_custom_qa_ctx(self, btn, pos, path: str):
         m = QMenu(self); act_del = m.addAction(self.t("qa_remove_btn"))
         if m.exec(btn.mapToGlobal(pos)) == act_del:
             self.cfg["custom_quick_folders"] = [x for x in self.cfg.get("custom_quick_folders", []) if x.get("path") != path]
             save_config(self.cfg); self._rebuild_custom_quick_buttons()
+
     def _add_custom_quick_folder(self):
         folder = QFileDialog.getExistingDirectory(self, self.t("dlg_src"), self.cfg.get("last_src", str(Path.home())))
         if not folder: return
@@ -569,6 +561,7 @@ class MainWindow(QMainWindow):
         items = [x for x in self.cfg.get("custom_quick_folders", []) if x.get("path") != folder]
         items.append({"name": lbl.strip() or dn, "path": folder})
         self.cfg["custom_quick_folders"] = items; save_config(self.cfg); self._rebuild_custom_quick_buttons()
+
     def _manage_custom_quick_access(self):
         dlg = QDialog(self); dlg.setWindowTitle(self.t("qa_dlg_title")); dlg.setMinimumWidth(480)
         lay = QVBoxLayout(dlg); lst = QListWidget(); lay.addWidget(lst)
@@ -583,6 +576,7 @@ class MainWindow(QMainWindow):
             if 0 <= i < len(items): items.pop(i); self.cfg["custom_quick_folders"] = items; save_config(self.cfg); self._rebuild_custom_quick_buttons(); ref()
         b_rem.clicked.connect(rem)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close); bb.rejected.connect(dlg.reject); lay.addWidget(bb); dlg.exec()
+
     def _jump_to_abs_folder(self, folder_path: str):
         p = Path(folder_path)
         if not p.exists(): QMessageBox.warning(self, self.t("warning"), f"{self.t('bad_src')}\n{folder_path}"); return
@@ -594,9 +588,11 @@ class MainWindow(QMainWindow):
                 self.fs_tree.expand(idx)
                 self.fs_tree.scrollTo(idx, QAbstractItemView.ScrollHint.PositionAtCenter)
         QTimer.singleShot(0, _go)
+
     def _show_about_dialog(self):
         body = self.t("about_body").format(ver=APP_VERSION)
         QMessageBox.about(self, self.t("act_about").rstrip("."), f"{body}<br><br><a href='{GITHUB_RELEASES_URL}'>{GITHUB_RELEASES_URL}</a>")
+
     def _check_for_updates(self):
         try:
             req = urllib.request.Request(GITHUB_API_LATEST, headers={"User-Agent": f"StarfieldBA2Studio/{APP_VERSION}"})
@@ -606,6 +602,7 @@ class MainWindow(QMainWindow):
             if QMessageBox.question(self, self.t("act_update").rstrip("."), self.t("upd_avail").format(latest=tag, ver=APP_VERSION), QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
                 QDesktopServices.openUrl(QUrl(url))
         except Exception as e: QMessageBox.warning(self, self.t("error"), self.t("upd_err").format(e))
+
     def _associate_ba2_files(self):
         try:
             if sys.platform.startswith("win"):
@@ -627,19 +624,28 @@ class MainWindow(QMainWindow):
                 subprocess.run(["xdg-mime", "default", "starfield-ba2-studio.desktop", "application/x-ba2"], check=False)
             QMessageBox.information(self, self.t("done"), self.t("assoc_ok"))
         except Exception as e: QMessageBox.critical(self, self.t("error"), self.t("assoc_err").format(e))
+
+    @staticmethod
+    def _open_archive_obj(path: str):
+        arc = bsa_core.BSAArchive(path) if path.lower().endswith(".bsa") else ba2_core.BA2Archive(path)
+        arc.parse()
+        return arc
+
     def _compare_two_archives(self):
         p1 = self.current_archive.path if self.current_archive else QFileDialog.getOpenFileName(self, self.t("dlg_open"), self.cfg.get("last_archive", str(Path.home())), "Bethesda Archives (*.ba2 *.BA2 *.bsa *.BSA)")[0]
         if not p1: return
         p2, _ = QFileDialog.getOpenFileName(self, self.t("compare"), str(Path(p1).parent), "Bethesda Archives (*.ba2 *.BA2 *.bsa *.BSA)")
         if not p2: return
         try:
-            a1 = ba2_core.BA2Archive(p1); a1.parse(); a2 = ba2_core.BA2Archive(p2); a2.parse()
+            a1 = self._open_archive_obj(p1)
+            a2 = self._open_archive_obj(p2)
             res = ba2_core.compare_archives(a1, a2)
             txt = f"A: {Path(p1).name}\nB: {Path(p2).name}\n{self.t('cmp_summary').format(len(res['new']), len(res['removed']), len(res['changed']), res['same'])}\n\nNew: {len(res['new'])}\n" + "\n".join(res["new"][:100]) + f"\n\nRemoved: {len(res['removed'])}\n" + "\n".join(res["removed"][:100]) + f"\n\nChanged: {len(res['changed'])}\n" + "\n".join(res["changed"][:100])
             dlg = QDialog(self); dlg.setWindowTitle(self.t("act_compare_ba2")); dlg.resize(680, 520); lay = QVBoxLayout(dlg)
             box = QPlainTextEdit(); box.setReadOnly(True); box.setPlainText(txt); lay.addWidget(box)
             bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close); bb.rejected.connect(dlg.reject); lay.addWidget(bb); dlg.exec()
         except Exception as e: QMessageBox.critical(self, self.t("error"), str(e))
+
     def _expand_fs_path(self, path: str):
         target = Path(path).expanduser()
         if not target.is_dir():
@@ -678,7 +684,7 @@ class MainWindow(QMainWindow):
         act_new_dx10 = None
         if index.isValid():
             act_add_ba2 = menu.addAction(f"➕ {self.t('ctx_add_ba2')}")
-            act_add_ba2.setEnabled(self.current_archive is not None)
+            act_add_ba2.setEnabled(self.current_archive is not None and self.current_archive.type != "BSA")
             act_new_gnrl = menu.addAction(self.t("ctx_new_gnrl", "📦 Create BA2 (GNRL)..."))
             act_new_dx10 = menu.addAction(self.t("ctx_new_dx10", "🖼️ Create BA2 (DX10)..."))
             menu.addSeparator()
@@ -834,13 +840,12 @@ class MainWindow(QMainWindow):
             return
         self._show_inline_dds(data, entry.name)
         self._archive_dds_shown = True
-
-    # ── Pridanie súborov do otvoreného BA2 ───────────────────
+            # ── Pridanie súborov do otvoreného BA2 ───────────────────
 
     def _on_files_dropped_to_archive(self, paths: list):
-        ba2s = [p for p in paths if p.lower().endswith(".ba2") and os.path.isfile(p)]
-        if ba2s and len(ba2s) == len(paths):
-            self.open_archive_from_path(ba2s[0])
+        arcs = [p for p in paths if p.lower().endswith((".ba2", ".bsa")) and os.path.isfile(p)]
+        if arcs and len(arcs) == len(paths):
+            self.open_archive_from_path(arcs[0])
             return
         self.add_paths_to_archive(paths)
 
@@ -865,6 +870,9 @@ class MainWindow(QMainWindow):
         if not arc:
             QMessageBox.warning(self, self.t("warning"), self.t("open_first"))
             return
+        if arc.type == "BSA":
+            QMessageBox.warning(self, self.t("warning"), "Úprava .bsa archívov nie je podporovaná (len čítanie a extrakcia).")
+            return
         if self._thread and self._thread.isRunning():
             QMessageBox.warning(self, self.t("warning"), self.t("working"))
             return
@@ -874,7 +882,7 @@ class MainWindow(QMainWindow):
             items = [i for i in items if i[0].lower().endswith(".dds")]
         else:
             skipped_nondds = []
-        items = [i for i in items if not i[0].lower().endswith(".ba2")]
+        items = [i for i in items if not i[0].lower().endswith((".ba2", ".bsa"))]
         if not items:
             QMessageBox.warning(self, self.t("warning"),
                                 "Vo výbere nie sú súbory vhodné pre tento archív"
@@ -950,15 +958,14 @@ class MainWindow(QMainWindow):
 
     def open_archive(self):
         last_dir = self.cfg.get("last_archive", str(Path.home()))
-        filt = f"{self.t('dlg_open')} (*.ba2 *.BA2);;{self.t('dlg_all')} (*)"
+        filt = f"{self.t('dlg_open')} (*.ba2 *.BA2 *.bsa *.BSA);;{self.t('dlg_all')} (*)"
         path, _ = QFileDialog.getOpenFileName(self, self.t("open"), last_dir, filt)
         if path:
             self.open_archive_from_path(path)
 
     def open_archive_from_path(self, path: str):
         try:
-            arc = bsa_core.BSAArchive(path) if path.lower().endswith(".bsa") else ba2_core.BA2Archive(path)
-            arc.parse()
+            arc = self._open_archive_obj(path)
         except Exception as e:
             QMessageBox.critical(self, self.t("error"), str(e))
             return
@@ -992,7 +999,7 @@ class MainWindow(QMainWindow):
 
     def _on_fs_double_clicked(self, index):
         path = self.fs_model.filePath(index)
-        if os.path.isfile(path) and path.lower().endswith(".ba2"):
+        if os.path.isfile(path) and path.lower().endswith((".ba2", ".bsa")):
             self.open_archive_from_path(path)
 
     def _on_archive_double_clicked(self, item: QTreeWidgetItem, column: int):
@@ -1176,7 +1183,7 @@ class MainWindow(QMainWindow):
             with open(archive.path, "rb") as f:
                 data = archive.read_entry(f, entry)
             inspection = ba2_core.inspect_dds(data, entry.name)
-            report = ba2_core.compression_report(archive, entry)
+            report = ba2_core.compression_report(archive, entry) if archive.type != "BSA" else None
             image = None
             preview_error = "Náhľad nie je dostupný pre tento formát."
             meta = inspection["meta"]
@@ -1206,54 +1213,62 @@ class MainWindow(QMainWindow):
         image_scroll.setWidget(image_label)
         layout.addWidget(image_scroll, 1)
 
-        report_box = QPlainTextEdit()
-        report_box.setReadOnly(True)
-        report_box.setPlainText(self._compression_text(entry, report))
-        report_box.setMaximumHeight(190)
-        layout.addWidget(report_box)
+        if report is not None:
+            report_box = QPlainTextEdit()
+            report_box.setReadOnly(True)
+            report_box.setPlainText(self._compression_text(entry, report))
+            report_box.setMaximumHeight(190)
+            layout.addWidget(report_box)
 
-        compare_row = QHBoxLayout()
-        compare_button = QPushButton("Porovnať s iným BA2…")
-        compare_result = QLabel()
-        compare_result.setWordWrap(True)
-        compare_row.addWidget(compare_button)
-        compare_row.addWidget(compare_result, 1)
-        layout.addLayout(compare_row)
+            compare_row = QHBoxLayout()
+            compare_button = QPushButton("Porovnať s iným BA2…")
+            compare_result = QLabel()
+            compare_result.setWordWrap(True)
+            compare_row.addWidget(compare_button)
+            compare_row.addWidget(compare_result, 1)
+            layout.addLayout(compare_row)
 
-        def compare_archive():
-            other_path, _ = QFileDialog.getOpenFileName(
-                dialog, "Vyber BA2 vytvorený iným kompresorom", str(Path(archive.path).parent),
-                "Bethesda Archives (*.ba2 *.BA2 *.bsa *.BSA)"
-            )
-            if not other_path:
-                return
-            try:
-                other = ba2_core.BA2Archive(other_path)
-                other.parse()
-                match = next(
-                    (candidate for candidate in other.entries
-                     if candidate.name.replace("\\", "/").casefold() == entry.name.replace("\\", "/").casefold()),
-                    None,
+            def compare_archive():
+                other_path, _ = QFileDialog.getOpenFileName(
+                    dialog, "Vyber BA2 vytvorený iným kompresorom", str(Path(archive.path).parent),
+                    "Bethesda Archives (*.ba2 *.BA2 *.bsa *.BSA)"
                 )
-                if match is None:
-                    compare_result.setText("Druhý archív neobsahuje DDS s rovnakou cestou.")
+                if not other_path:
                     return
-                other_report = ba2_core.compression_report(other, match)
-                own_dds = report["dds"]["meta"]
-                other_dds = other_report["dds"]["meta"] if other_report["dds"] else None
-                headers_match = bool(other_dds) and all(
-                    own_dds[key] == other_dds[key] for key in ("width", "height", "mips", "dxgi", "tile")
-                )
-                delta = other_report["stored_size"] - report["stored_size"]
-                compare_result.setText(
-                    f"Tento BA2: {report['stored_size']:,} B; druhý BA2 v{other.version}: "
-                    f"{other_report['stored_size']:,} B; rozdiel {delta:+,} B. "
-                    f"DDS hlavičky {'sedia' if headers_match else 'sa líšia'}."
-                )
-            except Exception as e:
-                QMessageBox.critical(dialog, self.t("error"), str(e))
+                try:
+                    other = self._open_archive_obj(other_path)
+                    match = next(
+                        (candidate for candidate in other.entries
+                         if candidate.name.replace("\\", "/").casefold() == entry.name.replace("\\", "/").casefold()),
+                        None,
+                    )
+                    if match is None:
+                        compare_result.setText("Druhý archív neobsahuje DDS s rovnakou cestou.")
+                        return
+                    if other.type == "BSA":
+                        with open(other.path, "rb") as f_other:
+                            other_raw = other.read_entry(f_other, match)
+                        other_dds_chk = ba2_core.inspect_dds(other_raw, match.name)
+                        other_dds = other_dds_chk["meta"]
+                        other_stored = match.packed_size or len(other_raw)
+                    else:
+                        other_report = ba2_core.compression_report(other, match)
+                        other_dds = other_report["dds"]["meta"] if other_report["dds"] else None
+                        other_stored = other_report["stored_size"]
+                    own_dds = report["dds"]["meta"]
+                    headers_match = bool(other_dds) and all(
+                        own_dds[key] == other_dds[key] for key in ("width", "height", "mips", "dxgi", "tile")
+                    )
+                    delta = other_stored - report["stored_size"]
+                    compare_result.setText(
+                        f"Tento BA2: {report['stored_size']:,} B; druhý archív v{other.version}: "
+                        f"{other_stored:,} B; rozdiel {delta:+,} B. "
+                        f"DDS hlavičky {'sedia' if headers_match else 'sa líšia'}."
+                    )
+                except Exception as e:
+                    QMessageBox.critical(dialog, self.t("error"), str(e))
 
-        compare_button.clicked.connect(compare_archive)
+            compare_button.clicked.connect(compare_archive)
 
         conversion_row = QHBoxLayout()
         conversion_format = QComboBox()
@@ -1355,7 +1370,7 @@ class MainWindow(QMainWindow):
     def dropEvent(self, event: QDropEvent):
         for url in event.mimeData().urls():
             p = url.toLocalFile()
-            if p.lower().endswith(".ba2") and os.path.isfile(p):
+            if p.lower().endswith((".ba2", ".bsa")) and os.path.isfile(p):
                 self.open_archive_from_path(p)
                 break
 
@@ -1430,7 +1445,6 @@ class MainWindow(QMainWindow):
 
         arc = self.current_archive
         also_zip = self.also_zip_cb.isChecked()
-        sep = "\\" 
         exported_tmpl = self.t("exported")
 
         def job(cb):
@@ -1438,7 +1452,7 @@ class MainWindow(QMainWindow):
             msg = exported_tmpl.format(count)
             if also_zip:
                 zip_path = os.path.join(out_dir, Path(arc.path).stem + ".zip")
-                ba2_core.zip_entries(arc, entries, zip_path, path_sep="/" )
+                ba2_core.zip_entries(arc, entries, zip_path, path_sep="/")
                 msg += f"\nZIP: {zip_path}"
             return msg
 
@@ -1459,10 +1473,9 @@ class MainWindow(QMainWindow):
         if not zip_path:
             return
         arc = self.current_archive
-        sep = "\\" 
 
         def job(cb):
-            n = ba2_core.zip_entries(arc, entries, zip_path, progress=cb, path_sep="/" )
+            n = ba2_core.zip_entries(arc, entries, zip_path, progress=cb, path_sep="/")
             return f"ZIP ({n}): {zip_path}"
 
         self._run_async(job)
@@ -1471,6 +1484,9 @@ class MainWindow(QMainWindow):
         if not self.current_archive:
             QMessageBox.warning(self, self.t("warning"), self.t("open_first"))
             return
+        if self.current_archive.type == "BSA":
+            QMessageBox.warning(self, self.t("warning"), "Prebalenie .bsa archívov do .ba2 nie je podporované.")
+            return
         entries = self._selected_entries()
         out_path, _ = QFileDialog.getSaveFileName(
             self, self.t("dlg_save"), self.cfg.get("last_dst", str(Path.home())), "BA2 (*.ba2)"
@@ -1478,8 +1494,6 @@ class MainWindow(QMainWindow):
         if not out_path:
             return
         arc = self.current_archive
-        compress = self.act_compress.isChecked()
-        sep = "\\" 
         use_dx10_v3 = (
             arc.type == "DX10" and arc.version in (2, 3)
             and self.dx10_ver_combo.currentIndex() == 1
@@ -1735,3 +1749,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
