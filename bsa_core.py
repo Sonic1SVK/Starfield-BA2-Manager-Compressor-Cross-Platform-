@@ -10,6 +10,12 @@ except Exception:
     lz4_frame = None
 
 
+def _exact(f, n: int) -> bytes:
+    data = f.read(n) if n >= 0 else b""
+    if len(data) != n:
+        raise BA2Error("BSA archiv je skrateny alebo poskodeny.")
+    return data
+
 class BSAEntry:
     def __init__(self, name: str, offset: int, raw_size: int, default_compressed: bool, embedded_name: bool):
         self.name = name
@@ -33,11 +39,17 @@ class BSAArchive:
         self.entries = []
 
     def parse(self):
+        try:
+            return self._parse()
+        except struct.error:
+            raise BA2Error("BSA archiv je skrateny alebo poskodeny.")
+
+    def _parse(self):
         self.entries = []
         with open(self.path, "rb") as f:
-            if f.read(4) != b"BSA\x00":
-                raise ValueError("Neplatny BSA archiv.")
-            self.version, offset, self.flags, folder_count, file_count, total_folder_len, total_file_len, _ = struct.unpack("<8I", f.read(32))
+            if _exact(f, 4) != b"BSA\x00":
+                raise BA2Error("Neplatny BSA archiv.")
+            self.version, offset, self.flags, folder_count, file_count, total_folder_len, total_file_len, _ = struct.unpack("<8I", _exact(f, 32))
             if self.version not in (103, 104, 105):
                 raise ValueError(f"Nepodporovana verzia BSA: {self.version}")
             default_comp = bool(self.flags & 0x4)
@@ -68,15 +80,15 @@ class BSAArchive:
         f.seek(entry.offset)
         rem = entry.packed_size
         if entry.embedded_name:
-            nlen = struct.unpack("<B", f.read(1))[0]
-            f.seek(nlen, 1)
+            nlen = struct.unpack("<B", _exact(f, 1))[0]
+            _exact(f, nlen)
             rem -= (1 + nlen)
         if not entry.compressed:
-            data = f.read(rem)
+            data = _exact(f, rem)
             entry.size = len(data)
             return data
-        orig_size, = struct.unpack("<I", f.read(4))
-        comp_data = f.read(rem - 4)
+        orig_size, = struct.unpack("<I", _exact(f, 4))
+        comp_data = _exact(f, rem - 4)
         entry.size = orig_size
         if len(comp_data) < rem - 4:
             raise BA2Error("BSA archiv je skrateny alebo poskodeny.")
