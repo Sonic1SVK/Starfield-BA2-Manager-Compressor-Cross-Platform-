@@ -2,6 +2,8 @@
 
 Cross-platform **BA2 & BSA archive manager, extractor, repacker, and compressor** built with Python & PyQt6 for **Starfield**, **Fallout 4**, **Fallout 76**, **Skyrim (LE / SE / AE / VR)**, **Oblivion**, **Fallout 3**, and **Fallout: New Vegas**.
 
+![Starfield BA2 Studio GUI](GUI.png)
+
 ## Key Features
 - **Full BA2 Support (`GNRL` & `DX10`):** Read, extract, repack, compare, and create BA2 archives across versions **v1, v2, v3, v7, and v8** (including **DX10 v3 LZ4** and **zlib** compression levels `0–9`).
 - **Bethesda `.bsa` Archive Support (`v103 / v104 / v105`):** Open, browse, preview DDS/audio files, compare, and safely extract `.bsa` archives for **Skyrim LE (zlib)**, **Skyrim SE/AE/VR (LZ4)**, **Oblivion**, **Fallout 3**, and **Fallout: New Vegas**.
