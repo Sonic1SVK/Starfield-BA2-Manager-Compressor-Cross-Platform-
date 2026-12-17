@@ -38,3 +38,12 @@ APPIMAGETOOL=/path/to/appimagetool ./build_appimage.sh
 The outputs are placed in `dist/` (`Starfield-BA2-Manager-x86_64.AppImage`, `.deb`, and `.flatpak`). If `vgmstream-cli` and its shared libraries are in `dist/`, they are included for audio preview.
 
 > **Tip:** To bundle `.wem` audio support into your release archive, place `vgmstream-cli` (and its `.dll` files on Windows) inside the `dist/` folder next to the compiled executable before zipping it for distribution.
+## Running Automated Tests
+
+Run the unit, path-traversal, truncation, and headless GUI test suites locally:
+
+```bash
+QT_QPA_PLATFORM=offscreen python3 test_ba2_manager.py
+QT_QPA_PLATFORM=offscreen python3 test_gui_auto.py
+```
+

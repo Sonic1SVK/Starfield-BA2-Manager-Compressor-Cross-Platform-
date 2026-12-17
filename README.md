@@ -18,6 +18,8 @@ Cross-platform **BA2 & BSA archive manager, extractor, repacker, and compressor*
   - One-click `.ba2` file association (*Settings -> Associate .ba2 files with Starfield BA2 Studio*) on Windows and Linux.
   - Built-in GitHub update checker (*Help -> Check for Updates…*).
 - **15 Languages:** English, Slovak, Czech, Polish, German, French, Spanish, Portuguese, Italian, Russian, Ukrainian, Turkish, Chinese, Japanese, and Korean.
+- **Strict Archive Validation & Path-Traversal Protection:** Verifies DDS/DXGI headers, detects truncated `.ba2`/`.bsa` archives safely, and blocks path-traversal entries during extraction.
+
 
 ## Installation & Usage
 1. Download the latest prebuilt binary for **Windows (x64)** or **Linux (x64 / AppImage / DEB / Flatpak)** from [GitHub Releases](https://github.com).
