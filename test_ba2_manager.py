@@ -124,7 +124,7 @@ class TestArchiveManagers(unittest.TestCase):
                 self.assertTrue(os.path.isfile(os.path.join(out_dir, "scripts", "hello.txt")))
 
                 zip_path = os.path.join(tmp, "out.zip")
-                ba2_core.zip_entries(arc, entries, zip_path)
+                ba2_core.zip_entries(arc, entries, zip_path, path_sep="/")
                 with zipfile.ZipFile(zip_path, "r") as zf:
                     self.assertIn("scripts/hello.txt", zf.namelist())
                     self.assertEqual(zf.read("scripts/hello.txt"), b"Hello from BSA!")
