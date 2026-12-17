@@ -131,7 +131,7 @@ def _dds_meta(data: bytes, label: str = ""):
         if dxgi is None:
             raise BA2Error(f"Nepodporovaný DDS formát {fourcc!r}: {label}")
     elif pf_flags & 0x40 and bitcount == 32 and rmask in (0xFF, 0xFF0000):
-        dxgi = 28 if rmask == 0xFF else 87
+        dxgi = 28 if rmask == 0xFF else (87 if pf_flags & 1 else 88)
     elif bitcount == 8 and (pf_flags & (0x20000 | 0x40 | 0x2)):
         dxgi = 65 if (pf_flags & 0x2) and not (pf_flags & (0x20000 | 0x40)) else 61
     elif pf_flags & 0x40 and bitcount == 16 and rmask == 0xF800:
@@ -144,6 +144,8 @@ def _dds_meta(data: bytes, label: str = ""):
         raise BA2Error(f"Nepodporovaný DDS formát (flags={hex(pf_flags)}, bpp={bitcount}, rmask={hex(rmask)}): {label}")
     if not (0 < width < 65536 and 0 < height < 65536):
         raise BA2Error(f"Neplatné rozmery textúry: {label}")
+    if not mip_size(dxgi, 1, 1):
+        raise BA2Error(f"Nepodporovaný DXGI formát {dxgi}: {label}")
     mips = max(1, mips) if flags & 0x20000 else 1
     meta = {"width": width, "height": height, "mips": mips, "dxgi": dxgi,
             "tile": 0x0801 if cubemap else 0x0800}
@@ -305,6 +307,8 @@ class BA2Archive:
 
     # --------------------------------------------------------------- dáta
     def _decompress(self, data: bytes, packed: int, size: int) -> bytes:
+        if len(data) != (packed or size):
+            raise BA2Error("Archív je skrátený alebo poškodený.")
         if packed == 0:
             return data
         if self.compression == 3:
@@ -935,7 +939,7 @@ def compare_archives(a: "BA2Archive", b: "BA2Archive", progress: Progress = None
     with open(a.path, "rb") as fa, open(b.path, "rb") as fb:
         for n, k in enumerate(common, 1):
             ea, eb = ma[k], mb[k]
-            if ea.size != eb.size or a.read_entry(fa, ea) != b.read_entry(fb, eb):
+            if (a.type != 'BSA' and b.type != 'BSA' and ea.size != eb.size) or a.read_entry(fa, ea) != b.read_entry(fb, eb):
                 changed.append(eb.name)
             else:
                 same += 1

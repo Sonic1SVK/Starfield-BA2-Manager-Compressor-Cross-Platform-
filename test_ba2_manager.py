@@ -1,3 +1,4 @@
+import pathlib
 import os
 import struct
 import tempfile
@@ -147,6 +148,57 @@ class TestArchiveManagers(unittest.TestCase):
                 arc.extract(arc.entries, out_dir)
             self.assertFalse(os.path.exists(os.path.join(tmp, "escaped", "pwn.txt")))
 
+
+
+    def test_bsa_backslash_folders_and_compare(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bsa1 = os.path.join(tmp, "a.bsa")
+            bsa2 = os.path.join(tmp, "b.bsa")
+            files = {r"meshes\actors\character\test.nif": b"NIF_PAYLOAD_DATA"}
+            _build_synthetic_bsa(bsa1, version=104, files=files, compressed=True)
+            _build_synthetic_bsa(bsa2, version=104, files=files, compressed=False)
+
+            a1 = bsa_core.BSAArchive(bsa1)
+            a1.parse()
+            self.assertEqual(a1.entries[0].name, "meshes/actors/character/test.nif")
+
+            a2 = bsa_core.BSAArchive(bsa2)
+            a2.parse()
+            diff = ba2_core.compare_archives(a1, a2)
+            self.assertEqual(diff["changed"], [])
+            self.assertEqual(diff["same"], 1)
+
+    def test_dxgi_validation_and_truncated_ba2(self):
+        hdr = bytearray(148)
+        hdr[0:4] = b"DDS "
+        struct.pack_into("<I", hdr, 4, 124)
+        struct.pack_into("<I", hdr, 8, 0x1007)
+        struct.pack_into("<I", hdr, 12, 4)
+        struct.pack_into("<I", hdr, 16, 4)
+        struct.pack_into("<I", hdr, 28, 1)
+        struct.pack_into("<I", hdr, 76, 32)
+        struct.pack_into("<I", hdr, 80, 0x4)
+        hdr[84:88] = b"DX10"
+        struct.pack_into("<I", hdr, 128, 11)
+        struct.pack_into("<I", hdr, 132, 3)
+        struct.pack_into("<I", hdr, 140, 1)
+        with self.assertRaises(ba2_core.BA2Error):
+            ba2_core.parse_dds(bytes(hdr) + b"\x00" * 64, "bad_dxgi11.dds")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "src", "Data")
+            os.makedirs(src)
+            sample = os.path.join(src, "big.bin")
+            with open(sample, "wb") as f:
+                f.write(b"A" * 1000)
+            ba2_path = os.path.join(tmp, "trunc.ba2")
+            ba2_core.create_ba2(ba2_core.collect_files(os.path.join(tmp, "src")), ba2_path, compress=False)
+            raw = bytearray(pathlib.Path(ba2_path).read_bytes())
+            pathlib.Path(ba2_path).write_bytes(bytes(raw[:-500]))
+            arc = ba2_core.BA2Archive(ba2_path)
+            arc.parse()
+            with self.assertRaises(ba2_core.BA2Error):
+                arc.extract(arc.entries, os.path.join(tmp, "out"))
 
 if __name__ == "__main__":
     unittest.main()

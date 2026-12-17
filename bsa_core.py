@@ -2,7 +2,7 @@ import os
 import struct
 import zlib
 
-from ba2_core import BA2Archive, _CaseResolver
+from ba2_core import BA2Archive, BA2Error, _CaseResolver
 
 try:
     import lz4.frame as lz4_frame
@@ -49,8 +49,11 @@ class BSAArchive:
             raw_records = []
             for fld in folders:
                 cnt = fld[1]
-                flen = struct.unpack("<B", f.read(1))[0]
-                fname = f.read(flen).rstrip(b"\x00").decode("cp1252", "replace")
+                if self.flags & 0x1:
+                    flen = struct.unpack("<B", f.read(1))[0]
+                    fname = f.read(flen).rstrip(b"\x00").decode("cp1252", "replace").replace("\\", "/")
+                else:
+                    fname = ""
                 for _ in range(cnt):
                     fhash, fsize, foff = struct.unpack("<QII", f.read(16))
                     raw_records.append((fname, fsize, foff))
@@ -75,6 +78,8 @@ class BSAArchive:
         orig_size, = struct.unpack("<I", f.read(4))
         comp_data = f.read(rem - 4)
         entry.size = orig_size
+        if len(comp_data) < rem - 4:
+            raise BA2Error("BSA archiv je skrateny alebo poskodeny.")
         if self.version == 105:
             if lz4_frame is None:
                 raise RuntimeError("Skyrim SE/AE BSA vyzaduje LZ4 (pip install lz4).")
