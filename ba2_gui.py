@@ -231,6 +231,8 @@ class MainWindow(QMainWindow):
         self.act_stop_audio = QAction("⏹️ Stop Audio", self, triggered=self.stop_audio)
         self.tools_menu.addAction(self.act_play_audio)
         self.tools_menu.addAction(self.act_stop_audio)
+        self.act_stop_audio.setEnabled(False)
+        self.act_stop_audio.setShortcut("Escape")
 
         self.settings_menu = menubar.addMenu("&Settings")
         self.act_compress = QAction(self, checkable=True, triggered=self._save_config)
@@ -2013,13 +2015,28 @@ class MainWindow(QMainWindow):
                 data = self.current_archive.read_entry(f, entry)
             wav_path = ba2_audio.decode_to_wav(data, entry.name, self.audio_tmp_dir)
             self.audio_player.play(wav_path)
+            self.act_stop_audio.setEnabled(True)
             self.status_label.setText(f"Playing: {entry.name}")
+            if not hasattr(self, "_audio_poll_timer"):
+                self._audio_poll_timer = QTimer(self)
+                self._audio_poll_timer.setInterval(300)
+                self._audio_poll_timer.timeout.connect(self._poll_audio_state)
+            self._audio_poll_timer.start()
         except Exception as e:
             self.status_label.setText("Audio error")
             QMessageBox.critical(self, self.t("error"), str(e))
 
+    def _poll_audio_state(self):
+        if not self.audio_player.is_playing():
+            self._audio_poll_timer.stop()
+            self.act_stop_audio.setEnabled(False)
+            self.status_label.setText(self.t("ready"))
+
     def stop_audio(self):
+        if hasattr(self, "_audio_poll_timer"):
+            self._audio_poll_timer.stop()
         self.audio_player.stop()
+        self.act_stop_audio.setEnabled(False)
         self.status_label.setText(self.t("ready"))
 
 
