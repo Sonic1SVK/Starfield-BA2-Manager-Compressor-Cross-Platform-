@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.6.1] - 2026-12-18
+### Added
+- **Batch Export WEM Audio as WAV (`Export WEM as WAV…`):** Right-click selected `.wem` audio entries in any `.ba2` or `.bsa` archive to decode via `vgmstream-cli` and export directly to `.wav` preserving folder structure (localized across all 15 languages).
+
 ## [v2.6.0] - 2026-12-18
 ### Added
 - **Auto-Detect Installed Games (`Auto-Detect Games…`):** Automatically scans Windows Registry (`HKLM`/`HKCU`) and Steam/GOG `libraryfolders.vdf` on Windows and Linux for installed Bethesda game `Data` directories (*Starfield*, *Fallout 4/76*, *Skyrim LE/SE/AE*, *Oblivion*, *Fallout 3/NV*) and adds them to Quick Access.

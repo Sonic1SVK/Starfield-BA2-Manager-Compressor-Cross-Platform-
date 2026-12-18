@@ -13,7 +13,7 @@ import urllib.request
 import re
 import threading
 from pathlib import Path
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.6.1"
 GITHUB_REPO = "Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-"
 GITHUB_RELEASES_URL = "/".join(["https:/", "github.com", GITHUB_REPO, "releases"])
 GITHUB_API_LATEST = "/".join(["https:/", "api" + "." + "github.com", "repos", GITHUB_REPO, "releases", "latest"])
@@ -1202,13 +1202,18 @@ class MainWindow(QMainWindow):
         if not entries:
             return
         menu = QMenu(self)
-        act_ext = menu.addAction(self.t("extract_selected", "Extract Selected…"))
-        act_zip = menu.addAction(self.t("zip_selected", "Save as ZIP…"))
+        act_ext = menu.addAction(self.t("export_sel"))
+        act_zip = menu.addAction(self.t("export_zip"))
         dds_entries = [e for e in entries if e.dx10 or e.name.lower().endswith(".dds")]
+        wem_entries = [e for e in entries if e.name.lower().endswith(".wem")]
         act_png = None
-        if dds_entries:
+        act_wav = None
+        if dds_entries or wem_entries:
             menu.addSeparator()
-            act_png = menu.addAction(self.t("export_dds_png", f"Export DDS as PNG… ({len(dds_entries)})"))
+        if dds_entries:
+            act_png = menu.addAction(self.t("export_dds_png", "Export DDS as PNG… ({})").format(len(dds_entries)))
+        if wem_entries:
+            act_wav = menu.addAction(self.t("export_wem_wav", "Export WEM as WAV… ({})").format(len(wem_entries)))
         chosen = menu.exec(self.archive_tree.viewport().mapToGlobal(pos))
         if chosen == act_ext:
             self.extract_selected()
@@ -1216,6 +1221,8 @@ class MainWindow(QMainWindow):
             self.zip_selected()
         elif act_png and chosen == act_png:
             self._export_dds_entries_to_png(dds_entries)
+        elif act_wav and chosen == act_wav:
+            self._export_wem_entries_to_wav(wem_entries)
 
     def _export_dds_entries_to_png(self, dds_entries: list):
         if not self.current_archive or not dds_entries:
@@ -1250,13 +1257,50 @@ class MainWindow(QMainWindow):
 
         if exported:
             self._play_sound("ok")
-            msg = f"Exported {exported} DDS texture(s) as PNG to:\n{out_dir}"
+            msg = self.t("export_dds_ok", "Exported {} DDS texture(s) as PNG to:\n{}").format(exported, out_dir)
             if errors:
-                msg += f"\n\nSkipped ({len(errors)}):\n" + "\n".join(errors[:10])
+                msg += "\n\n" + self.t("export_skipped", "Skipped ({}):").format(len(errors)) + "\n" + "\n".join(errors[:10])
             QMessageBox.information(self, self.t("done"), msg)
         else:
             self._play_sound("error")
-            QMessageBox.warning(self, self.t("error"), "No DDS textures could be exported:\n" + "\n".join(errors[:10]))
+            QMessageBox.warning(self, self.t("error"), self.t("export_dds_fail", "No DDS textures could be exported:") + "\n" + "\n".join(errors[:10]))
+
+    def _export_wem_entries_to_wav(self, wem_entries: list):
+        if not self.current_archive or not wem_entries:
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, self.t("dlg_extract", "Select Output Folder"), self.cfg.get("last_extract", str(Path.home())))
+        if not out_dir:
+            return
+        self.cfg["last_extract"] = out_dir
+        exported = 0
+        errors = []
+        try:
+            with tempfile.TemporaryDirectory() as tmp_dir, open(self.current_archive.path, "rb") as f:
+                for entry in wem_entries:
+                    try:
+                        raw = self.current_archive.read_entry(f, entry)
+                        wav_tmp = ba2_audio.decode_to_wav(raw, entry.name, tmp_dir)
+                        rel_wav = str(Path(entry.name).with_suffix(".wav"))
+                        target = ba2_core.BA2Archive._safe_join(out_dir, rel_wav)
+                        os.makedirs(os.path.dirname(target), exist_ok=True)
+                        shutil.copyfile(wav_tmp, target)
+                        exported += 1
+                    except Exception as e:
+                        errors.append(f"{entry.name}: {e}")
+        except Exception as e:
+            self._play_sound("error")
+            QMessageBox.critical(self, self.t("error"), str(e))
+            return
+
+        if exported:
+            self._play_sound("ok")
+            msg = self.t("export_wem_ok", "Exported {} WEM audio file(s) as WAV to:\n{}").format(exported, out_dir)
+            if errors:
+                msg += "\n\n" + self.t("export_skipped", "Skipped ({}):").format(len(errors)) + "\n" + "\n".join(errors[:10])
+            QMessageBox.information(self, self.t("done"), msg)
+        else:
+            self._play_sound("error")
+            QMessageBox.warning(self, self.t("error"), self.t("export_wem_fail", "No WEM files could be exported:") + "\n" + "\n".join(errors[:10]))
 
     def _on_archive_double_clicked(self, item: QTreeWidgetItem, column: int):
         entry = item.data(0, Qt.ItemDataRole.UserRole)

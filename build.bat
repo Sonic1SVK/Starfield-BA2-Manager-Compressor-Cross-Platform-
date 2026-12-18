@@ -5,5 +5,7 @@ python -m nuitka --standalone --assume-yes-for-downloads --windows-console-mode=
 if errorlevel 1 exit /b 1
 mkdir "dist"
 xcopy /e /i /y "build\ba2_gui.dist\*" "dist\"
+if exist "vgmstream-cli.exe" copy /y "vgmstream-cli.exe" "dist"
+if exist "*.dll" copy /y "*.dll" "dist"
 if not exist "dist\Starfield-BA2-Manager.exe" exit /b 1
 echo Nuitka build complete: dist\Starfield-BA2-Manager.exe

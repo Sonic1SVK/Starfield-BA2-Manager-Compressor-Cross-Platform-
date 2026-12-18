@@ -711,3 +711,137 @@ _V26_LANG = {
 for _lc, _mp in _V26_LANG.items():
     if _lc in TRANSLATIONS:
         TRANSLATIONS[_lc].update(_mp)
+
+
+_WEM_WAV_LANG = {
+    "en": "Export WEM as WAV… ({})",
+    "sk": "Exportovať WEM ako WAV… ({})",
+    "cs": "Exportovat WEM jako WAV… ({})",
+    "pl": "Eksportuj WEM jako WAV… ({})",
+    "de": "WEM als WAV exportieren… ({})",
+    "fr": "Exporter WEM en WAV… ({})",
+    "es": "Exportar WEM como WAV… ({})",
+    "pt": "Exportar WEM como WAV… ({})",
+    "it": "Esporta WEM come WAV… ({})",
+    "ru": "Экспортировать WEM в WAV… ({})",
+    "uk": "Експортувати WEM як WAV… ({})",
+    "tr": "WEM'yi WAV olarak dışa aktar… ({})",
+    "zh": "将 WEM 导出为 WAV… ({})",
+    "ja": "WEM を WAV としてエクスポート… ({})",
+    "ko": "WEM을 WAV로 내보내기… ({})",
+}
+for _lc, _val in _WEM_WAV_LANG.items():
+    if _lc in TRANSLATIONS:
+        TRANSLATIONS[_lc]["export_wem_wav"] = _val
+
+
+_EXPORT_MSGS_LANG = {
+    "en": {
+        "export_dds_ok": "Exported {} DDS texture(s) as PNG to:\n{}",
+        "export_dds_fail": "No DDS textures could be exported:",
+        "export_wem_ok": "Exported {} WEM audio file(s) as WAV to:\n{}",
+        "export_wem_fail": "No WEM files could be exported:",
+        "export_skipped": "Skipped ({}):",
+    },
+    "sk": {
+        "export_dds_ok": "Exportovaných {} DDS textúr ako PNG do:\n{}",
+        "export_dds_fail": "Žiadne DDS textúry sa nepodarilo exportovať:",
+        "export_wem_ok": "Exportovaných {} WEM zvukových súborov ako WAV do:\n{}",
+        "export_wem_fail": "Žiadne WEM súbory sa nepodarilo exportovať:",
+        "export_skipped": "Preskočené ({}):",
+    },
+    "cs": {
+        "export_dds_ok": "Exportováno {} DDS textur jako PNG do:\n{}",
+        "export_dds_fail": "Žádné DDS textury se nepodařilo exportovat:",
+        "export_wem_ok": "Exportováno {} WEM zvukových souborů jako WAV do:\n{}",
+        "export_wem_fail": "Žádné WEM soubory se nepodařilo exportovat:",
+        "export_skipped": "Přeskočeno ({}):",
+    },
+    "pl": {
+        "export_dds_ok": "Wyeksportowano {} tekstur(y) DDS jako PNG do:\n{}",
+        "export_dds_fail": "Nie udało się wyeksportować żadnych tekstur DDS:",
+        "export_wem_ok": "Wyeksportowano {} plików audio WEM jako WAV do:\n{}",
+        "export_wem_fail": "Nie udało się wyeksportować żadnych plików WEM:",
+        "export_skipped": "Pominięto ({}):",
+    },
+    "de": {
+        "export_dds_ok": "{} DDS-Textur(en) als PNG exportiert nach:\n{}",
+        "export_dds_fail": "Es konnten keine DDS-Texturen exportiert werden:",
+        "export_wem_ok": "{} WEM-Audiodatei(en) als WAV exportiert nach:\n{}",
+        "export_wem_fail": "Es konnten keine WEM-Dateien exportiert werden:",
+        "export_skipped": "Übersprungen ({}):",
+    },
+    "fr": {
+        "export_dds_ok": "{} texture(s) DDS exportée(s) en PNG vers :\n{}",
+        "export_dds_fail": "Aucune texture DDS n'a pu être exportée :",
+        "export_wem_ok": "{} fichier(s) audio WEM exporté(s) en WAV vers :\n{}",
+        "export_wem_fail": "Aucun fichier WEM n'a pu être exporté :",
+        "export_skipped": "Ignorés ({}) :",
+    },
+    "es": {
+        "export_dds_ok": "Se exportaron {} textura(s) DDS como PNG a:\n{}",
+        "export_dds_fail": "No se pudo exportar ninguna textura DDS:",
+        "export_wem_ok": "Se exportaron {} archivo(s) de audio WEM como WAV a:\n{}",
+        "export_wem_fail": "No se pudo exportar ningún archivo WEM:",
+        "export_skipped": "Omitidos ({}):",
+    },
+    "pt": {
+        "export_dds_ok": "{} textura(s) DDS exportada(s) como PNG para:\n{}",
+        "export_dds_fail": "Nenhuma textura DDS pôde ser exportada:",
+        "export_wem_ok": "{} ficheiro(s) de áudio WEM exportado(s) como WAV para:\n{}",
+        "export_wem_fail": "Nenhum ficheiro WEM pôde ser exportado:",
+        "export_skipped": "Ignorados ({}):",
+    },
+    "it": {
+        "export_dds_ok": "Esportate {} texture DDS come PNG in:\n{}",
+        "export_dds_fail": "Impossibile esportare alcuna texture DDS:",
+        "export_wem_ok": "Esportati {} file audio WEM come WAV in:\n{}",
+        "export_wem_fail": "Impossibile esportare alcun file WEM:",
+        "export_skipped": "Saltati ({}):",
+    },
+    "ru": {
+        "export_dds_ok": "Экспортировано {} текстур(ы) DDS в PNG в:\n{}",
+        "export_dds_fail": "Не удалось экспортировать текстуры DDS:",
+        "export_wem_ok": "Экспортировано {} аудиофайлов WEM в WAV в:\n{}",
+        "export_wem_fail": "Не удалось экспортировать файлы WEM:",
+        "export_skipped": "Пропущено ({}):",
+    },
+    "uk": {
+        "export_dds_ok": "Експортовано {} текстур(и) DDS у PNG до:\n{}",
+        "export_dds_fail": "Не вдалося експортувати жодної текстури DDS:",
+        "export_wem_ok": "Експортовано {} аудіофайлів WEM у WAV до:\n{}",
+        "export_wem_fail": "Не вдалося експортувати жодного файлу WEM:",
+        "export_skipped": "Пропущено ({}):",
+    },
+    "tr": {
+        "export_dds_ok": "{} DDS dokusu PNG olarak şuraya dışa aktarıldı:\n{}",
+        "export_dds_fail": "Hiçbir DDS dokusu dışa aktarılamadı:",
+        "export_wem_ok": "{} WEM ses dosyası WAV olarak şuraya dışa aktarıldı:\n{}",
+        "export_wem_fail": "Hiçbir WEM dosyası dışa aktarılamadı:",
+        "export_skipped": "Atlanan ({}):",
+    },
+    "zh": {
+        "export_dds_ok": "已将 {} 个 DDS 纹理导出为 PNG 至：\n{}",
+        "export_dds_fail": "无法导出任何 DDS 纹理：",
+        "export_wem_ok": "已将 {} 个 WEM 音频文件导出为 WAV 至：\n{}",
+        "export_wem_fail": "无法导出任何 WEM 文件：",
+        "export_skipped": "已跳过 ({})：",
+    },
+    "ja": {
+        "export_dds_ok": "{} 個の DDS テクスチャを PNG としてエクスポートしました:\n{}",
+        "export_dds_fail": "DDS テクスチャをエクスポートできませんでした:",
+        "export_wem_ok": "{} 個の WEM 音声ファイルを WAV としてエクスポートしました:\n{}",
+        "export_wem_fail": "WEM ファイルをエクスポートできませんでした:",
+        "export_skipped": "スキップ ({}):",
+    },
+    "ko": {
+        "export_dds_ok": "{}개의 DDS 텍스처를 PNG로 내보냈습니다:\n{}",
+        "export_dds_fail": "DDS 텍스처를 내보낼 수 없습니다:",
+        "export_wem_ok": "{}개의 WEM 오디오 파일을 WAV로 내보냈습니다:\n{}",
+        "export_wem_fail": "WEM 파일을 내보낼 수 없습니다:",
+        "export_skipped": "건너뜀 ({}):",
+    },
+}
+for _lc, _mp in _EXPORT_MSGS_LANG.items():
+    if _lc in TRANSLATIONS:
+        TRANSLATIONS[_lc].update(_mp)
