@@ -13,7 +13,7 @@ import urllib.request
 import re
 import threading
 from pathlib import Path
-APP_VERSION = "2.6.1"
+APP_VERSION = "2.6.2"
 GITHUB_REPO = "Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-"
 GITHUB_RELEASES_URL = "/".join(["https:/", "github.com", GITHUB_REPO, "releases"])
 GITHUB_API_LATEST = "/".join(["https:/", "api" + "." + "github.com", "repos", GITHUB_REPO, "releases", "latest"])
@@ -23,7 +23,7 @@ from PyQt6.QtGui import (
     QAction, QDesktopServices, QDragEnterEvent, QDropEvent, QFileSystemModel, QIcon, QImage, QPixmap,
 )
 from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QMenu, QTreeView, QTreeWidget, QTreeWidgetItem, QPushButton,
     QLabel, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QCheckBox, QProgressBar,
     QFileDialog, QMessageBox, QSplitter, QGroupBox, QToolBar,
@@ -291,6 +291,7 @@ class MainWindow(QMainWindow):
         self.btn_play = QPushButton("▶️ Play")
         self.btn_play.clicked.connect(self.play_audio)
         self.btn_stop = QPushButton("⏹️ Stop")
+        self.btn_stop.setEnabled(False)
         self.btn_stop.clicked.connect(self.stop_audio)
 
         for b in (
@@ -386,28 +387,26 @@ class MainWindow(QMainWindow):
         fs_layout.addWidget(fs_splitter, 1)
 
         self.quick_group = QGroupBox(self.t("quick_access"))
-        self.quick_lay = QVBoxLayout(self.quick_group)
+        self.quick_lay = QGridLayout(self.quick_group)
         self.quick_lay.setContentsMargins(6, 4, 6, 4)
         self.quick_lay.setSpacing(3)
         self._qa_buttons = {}
-        self._qa_custom_widgets = []
-        for key, sub in (("qa_desktop", "Desktop"), ("qa_docs", "Documents"), ("qa_downloads", "Downloads"), ("qa_home", "")):
+        self._custom_qa_widgets = []
+        for idx_q, (key, sub) in enumerate([("qa_desktop", "Desktop"), ("qa_docs", "Documents"), ("qa_downloads", "Downloads"), ("qa_home", "")]):
             btn_q = QPushButton(self.t(key))
-            btn_q.setStyleSheet("text-align: left; padding: 3px 8px;")
+            btn_q.setStyleSheet("text-align: left; padding: 3px 6px;")
             btn_q.setToolTip(str(Path.home() / sub if sub else Path.home()))
             btn_q.clicked.connect(lambda _c, s=sub: self._jump_to_user_folder(s))
-            self.quick_lay.addWidget(btn_q)
+            self.quick_lay.addWidget(btn_q, idx_q // 2, idx_q % 2)
             self._qa_buttons[key] = btn_q
         self.btn_qa_add = QPushButton(self.t("qa_add_btn"))
-        self.btn_qa_add.setStyleSheet("text-align: left; padding: 3px 8px; font-style: italic;")
+        self.btn_qa_add.setStyleSheet("text-align: left; padding: 3px 6px; font-style: italic;")
         self.btn_qa_add.clicked.connect(self._add_custom_quick_folder)
-        self.quick_lay.addWidget(self.btn_qa_add)
-        self.btn_qa_detect = QPushButton(self.t("qa_detect_btn", "Auto-Detect Games…"))
-        self.btn_qa_detect.setStyleSheet("text-align: left; padding: 3px 8px; font-style: italic;")
+        self.btn_qa_detect = QPushButton("🎮 " + self.t("qa_detect_btn", "Auto-Detect Games…"))
+        self.btn_qa_detect.setStyleSheet("text-align: left; padding: 3px 6px; font-style: italic;")
         self.btn_qa_detect.clicked.connect(self._auto_detect_games_to_quick_access)
-        self.quick_lay.addWidget(self.btn_qa_detect)
         self._rebuild_custom_quick_buttons()
-        self.quick_group.setVisible(bool(self.cfg.get("show_quick_access", True)))
+        self.quick_group.setVisible(bool(self.cfg.get("show_quick", True)))
         fs_layout.addWidget(self.quick_group)
         splitter.addWidget(self.fs_group)
 
@@ -428,6 +427,30 @@ class MainWindow(QMainWindow):
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 3)
         main_layout.addWidget(splitter, 1)
+
+        self.audio_bar = QWidget()
+        audio_bar_lay = QHBoxLayout(self.audio_bar)
+        audio_bar_lay.setContentsMargins(6, 3, 6, 3)
+        audio_bar_lay.setSpacing(6)
+        self.lbl_audio_now = QLabel("")
+        self.lbl_audio_now.setStyleSheet("font-weight: bold;")
+        audio_bar_lay.addWidget(self.lbl_audio_now, 1)
+        self.btn_audio_prev = QPushButton("⏮")
+        self.btn_audio_prev.setFixedWidth(34)
+        self.btn_audio_prev.setToolTip(self.t("audio_prev", "Previous track"))
+        self.btn_audio_prev.clicked.connect(self.prev_audio)
+        audio_bar_lay.addWidget(self.btn_audio_prev)
+        self.btn_audio_next = QPushButton("⏭")
+        self.btn_audio_next.setFixedWidth(34)
+        self.btn_audio_next.setToolTip(self.t("audio_next", "Next track"))
+        self.btn_audio_next.clicked.connect(self.next_audio)
+        audio_bar_lay.addWidget(self.btn_audio_next)
+        self.btn_audio_bar_stop = QPushButton(self.t("stop") + " (Esc)")
+        self.btn_audio_bar_stop.setStyleSheet("padding: 3px 12px; font-weight: bold;")
+        self.btn_audio_bar_stop.clicked.connect(self.stop_audio)
+        audio_bar_lay.addWidget(self.btn_audio_bar_stop)
+        self.audio_bar.hide()
+        main_layout.addWidget(self.audio_bar)
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setValue(0)
@@ -482,9 +505,12 @@ class MainWindow(QMainWindow):
         self.help_menu.setTitle(self.t("menu_help"))
         self.act_update.setText(self.t("act_update"))
         self.act_about.setText(self.t("act_about"))
-        self.btn_qa_add.setText(self.t("qa_add_btn"))
-        self.btn_qa_detect.setText(self.t("qa_detect_btn", "Auto-Detect Games…"))
         self.quick_group.setTitle(self.t("quick_access"))
+        for k, btn in self._qa_buttons.items():
+            btn.setText(self.t(k))
+        self.btn_qa_add.setText(self.t("qa_add_btn"))
+        self.btn_qa_detect.setText("🎮 " + self.t("qa_detect_btn", "Auto-Detect Games…"))
+        self._rebuild_custom_quick_buttons()
         for k, btn in self._qa_buttons.items(): btn.setText(self.t(k))
         self.lang_menu.setTitle(self.t("language").rstrip(":"))
 
@@ -506,6 +532,10 @@ class MainWindow(QMainWindow):
         self.btn_zip.setText("🗜️ " + self.t("export_zip"))
         self.btn_play.setText(self.t("play"))
         self.btn_stop.setText(self.t("stop"))
+        if hasattr(self, "btn_audio_bar_stop"):
+            self.btn_audio_bar_stop.setText(self.t("stop") + " (Esc)")
+            self.btn_audio_prev.setToolTip(self.t("audio_prev", "Previous track"))
+            self.btn_audio_next.setToolTip(self.t("audio_next", "Next track"))
         self.act_play_audio.setText(self.t("play"))
         self.act_stop_audio.setText(self.t("stop"))
         self.act_zip_selected.setText(self.t("export_zip"))
@@ -556,16 +586,34 @@ class MainWindow(QMainWindow):
         self.quick_group.setVisible(self.act_show_quick.isChecked()); self._save_config()
 
     def _rebuild_custom_quick_buttons(self):
-        for w in self._qa_custom_widgets: self.quick_lay.removeWidget(w); w.deleteLater()
-        self._qa_custom_widgets.clear(); idx = self.quick_lay.indexOf(self.btn_qa_add)
-        for item in self.cfg.get("custom_quick_folders", []):
-            name = item.get("name") or Path(item.get("path", "")).name; path = item.get("path", "")
-            if not path: continue
-            btn = QPushButton(name); btn.setStyleSheet("text-align: left; padding: 3px 8px;"); btn.setToolTip(path)
+        for w in self._custom_qa_widgets:
+            self.quick_lay.removeWidget(w)
+            w.deleteLater()
+        self._custom_qa_widgets.clear()
+        self.quick_lay.removeWidget(self.btn_qa_add)
+        self.quick_lay.removeWidget(self.btn_qa_detect)
+
+        custom_items = [
+            it for it in self.cfg.get("custom_quick_folders", [])
+            if isinstance(it, dict) and it.get("path") and os.path.isdir(it["path"])
+        ]
+        slot = 4  # prve 2 riadky (0..3) su Plocha, Dokumenty, Stiahnute, Domov
+        for item in custom_items:
+            path = item["path"]
+            name = item.get("name") or Path(path).name
+            btn = QPushButton(f"🎮 {name}" if Path(path).name.lower() == "data" else f"📁 {name}")
+            btn.setToolTip(path)
+            btn.setStyleSheet("text-align: left; padding: 3px 6px;")
             btn.clicked.connect(lambda _c, p=path: self._jump_to_abs_folder(p))
             btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             btn.customContextMenuRequested.connect(lambda pos, b=btn, p=path: self._on_custom_qa_ctx(b, pos, p))
-            self.quick_lay.insertWidget(idx, btn); idx += 1; self._qa_custom_widgets.append(btn)
+            self.quick_lay.addWidget(btn, slot // 2, slot % 2)
+            self._custom_qa_widgets.append(btn)
+            slot += 1
+
+        bottom_row = (slot + 1) // 2
+        self.quick_lay.addWidget(self.btn_qa_add, bottom_row, 0)
+        self.quick_lay.addWidget(self.btn_qa_detect, bottom_row, 1)
 
     def _on_custom_qa_ctx(self, btn, pos, path: str):
         m = QMenu(self); act_del = m.addAction(self.t("qa_remove_btn"))
@@ -874,6 +922,33 @@ class MainWindow(QMainWindow):
         act_copy = menu.addAction(self.t("ctx_copy", "📋 Copy")) if index.isValid() else None
         act_paste = menu.addAction(self.t("ctx_paste", "📥 Paste")) if self._clipboard_path else None
         menu.addSeparator()
+        sel_paths = self._selected_fs_paths() if index.isValid() else []
+        if index.isValid() and target_path not in sel_paths:
+            sel_paths = [target_path]
+        fs_audio = [p for p in sel_paths if os.path.isfile(p) and ba2_audio.is_audio(p)]
+        fs_wem = [p for p in fs_audio if p.lower().endswith(".wem")]
+        fs_dds = [p for p in sel_paths if os.path.isfile(p) and p.lower().endswith(".dds")]
+        fs_png = [p for p in sel_paths if os.path.isfile(p) and p.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".webp"))]
+        if fs_dds or fs_png:
+            if fs_dds:
+                act_fs_png = menu.addAction(self.t("export_dds_png", "Export DDS as PNG… ({})").format(len(fs_dds)))
+                act_fs_png.triggered.connect(lambda: self._export_fs_dds_to_png(fs_dds))
+            if fs_png:
+                act_fs_dds = menu.addAction(self.t("convert_png_dds", "Convert PNG to DDS… ({})").format(len(fs_png)))
+                act_fs_dds.triggered.connect(lambda: self._convert_fs_png_to_dds(fs_png))
+            menu.addSeparator()
+
+        if fs_audio:
+            act_fs_play = menu.addAction(self.t("play"))
+            act_fs_play.triggered.connect(lambda: self._play_fs_audio_paths(fs_audio))
+            act_fs_stop = menu.addAction(self.t("stop"))
+            act_fs_stop.setEnabled(self.audio_player.is_playing())
+            act_fs_stop.triggered.connect(self.stop_audio)
+            if fs_wem:
+                act_fs_wav = menu.addAction(self.t("export_wem_wav", "Export WEM as WAV… ({})").format(len(fs_wem)))
+                act_fs_wav.triggered.connect(lambda: self._export_fs_wem_to_wav(fs_wem))
+            menu.addSeparator()
+
         act_add_ba2 = None
         act_new_gnrl = None
         act_new_dx10 = None
@@ -991,7 +1066,10 @@ class MainWindow(QMainWindow):
         if not current.isValid():
             return
         path = self.fs_model.filePath(current)
-        if not (os.path.isfile(path) and path.lower().endswith(".dds")):
+        low = path.lower()
+        is_dds = os.path.isfile(path) and low.endswith(".dds")
+        is_img = os.path.isfile(path) and low.endswith((".png", ".jpg", ".jpeg", ".bmp", ".webp"))
+        if not (is_dds or is_img):
             if not self._archive_dds_shown:
                 self.preview_box.hide()
             return
@@ -999,8 +1077,18 @@ class MainWindow(QMainWindow):
         try:
             size = os.path.getsize(path)
             if size > DDS_INLINE_LIMIT:
-                self.preview_image.set_image(None, "DDS je príliš veľký na rýchly náhľad.")
+                self.preview_image.set_image(None, "Súbor je príliš veľký na rýchly náhľad.")
                 self.preview_info.setText(f"{Path(path).name}\n{size:,} B")
+                self.preview_box.show()
+                return
+            if is_img:
+                img = QImage(path)
+                if img.isNull():
+                    self.preview_image.set_image(None, "Nepodarilo sa načítať obrázok.")
+                    self.preview_info.setText(Path(path).name)
+                else:
+                    self.preview_image.set_image(img)
+                    self.preview_info.setText(f"{Path(path).name}\n{img.width()}×{img.height()}, {Path(path).suffix.upper().lstrip('.')}, {size:,} B")
                 self.preview_box.show()
                 return
             with open(path, "rb") as f:
@@ -1194,8 +1282,13 @@ class MainWindow(QMainWindow):
 
     def _on_fs_double_clicked(self, index):
         path = self.fs_model.filePath(index)
-        if os.path.isfile(path) and path.lower().endswith((".ba2", ".bsa")):
+        low = path.lower()
+        if os.path.isfile(path) and low.endswith((".ba2", ".bsa")):
             self.open_archive_from_path(path)
+        elif os.path.isfile(path) and ba2_audio.is_audio(path):
+            self._play_fs_audio_paths([path])
+        elif os.path.isfile(path) and low.endswith((".dds", ".png", ".jpg", ".jpeg", ".bmp", ".webp")):
+            self._show_fs_image_preview(path)
 
     def _on_archive_context_menu(self, pos):
         if not self.current_archive:
@@ -1208,14 +1301,21 @@ class MainWindow(QMainWindow):
         act_zip = menu.addAction(self.t("export_zip"))
         dds_entries = [e for e in entries if e.dx10 or e.name.lower().endswith(".dds")]
         wem_entries = [e for e in entries if e.name.lower().endswith(".wem")]
+        audio_entries = [e for e in entries if ba2_audio.is_audio(e.name)]
         act_png = None
         act_wav = None
-        if dds_entries or wem_entries:
+        act_play = None
+        act_stop = None
+        if dds_entries or wem_entries or audio_entries:
             menu.addSeparator()
         if dds_entries:
             act_png = menu.addAction(self.t("export_dds_png", "Export DDS as PNG… ({})").format(len(dds_entries)))
         if wem_entries:
             act_wav = menu.addAction(self.t("export_wem_wav", "Export WEM as WAV… ({})").format(len(wem_entries)))
+        if audio_entries:
+            act_play = menu.addAction(self.t("play"))
+            act_stop = menu.addAction(self.t("stop"))
+            act_stop.setEnabled(self.audio_player.is_playing())
         chosen = menu.exec(self.archive_tree.viewport().mapToGlobal(pos))
         if chosen == act_ext:
             self.extract_selected()
@@ -1225,6 +1325,177 @@ class MainWindow(QMainWindow):
             self._export_dds_entries_to_png(dds_entries)
         elif act_wav and chosen == act_wav:
             self._export_wem_entries_to_wav(wem_entries)
+        elif act_play and chosen == act_play:
+            self.play_audio()
+        elif act_stop and chosen == act_stop:
+            self.stop_audio()
+
+    def _export_fs_dds_to_png(self, dds_paths: list[str]):
+        if not dds_paths:
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, self.t("dlg_extract", "Select Output Folder"), self.cfg.get("last_extract", os.path.dirname(dds_paths[0])))
+        if not out_dir:
+            return
+        self.cfg["last_extract"] = out_dir
+        exported = 0
+        errors = []
+        for p in dds_paths:
+            try:
+                raw = Path(p).read_bytes()
+                insp = ba2_core.inspect_dds(raw, label=os.path.basename(p))
+                img = self._dds_preview_image(raw, insp)
+                if img.isNull():
+                    raise ValueError("Unsupported or empty DDS image")
+                target = os.path.join(out_dir, Path(p).stem + ".png")
+                if not img.save(target, "PNG"):
+                    raise IOError(f"Failed to write {target}")
+                exported += 1
+            except Exception as e:
+                errors.append(f"{os.path.basename(p)}: {e}")
+        if exported:
+            self._play_sound("ok")
+            msg = self.t("export_dds_ok", "Exported {} DDS texture(s) as PNG to:\n{}").format(exported, out_dir)
+            if errors:
+                msg += "\n\n" + self.t("export_skipped", "Skipped ({}):").format(len(errors)) + "\n" + "\n".join(errors[:10])
+            QMessageBox.information(self, self.t("done"), msg)
+        else:
+            self._play_sound("error")
+            QMessageBox.warning(self, self.t("error"), self.t("export_dds_fail", "No DDS textures could be exported:") + "\n" + "\n".join(errors[:10]))
+
+    def _convert_fs_png_to_dds(self, img_paths: list[str]):
+        if not img_paths:
+            return
+        fmt, ok = QInputDialog.getItem(
+            self,
+            self.t("convert_png_dds", "Convert PNG to DDS").rstrip("…"),
+            "DDS BC Format:",
+            ["BC7", "BC1", "BC3", "BC4", "BC5", "BC6H"],
+            0,
+            False,
+        )
+        if not ok or not fmt:
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, self.t("dlg_extract", "Select Output Folder"), self.cfg.get("last_extract", os.path.dirname(img_paths[0])))
+        if not out_dir:
+            return
+        self.cfg["last_extract"] = out_dir
+        converted = 0
+        errors = []
+        for p in img_paths:
+            try:
+                img = QImage(p)
+                if img.isNull():
+                    raise ValueError("Invalid image")
+                dds_bytes, _ = self._convert_dds_test(img, fmt)
+                target = os.path.join(out_dir, Path(p).stem + ".dds")
+                Path(target).write_bytes(dds_bytes)
+                converted += 1
+            except Exception as e:
+                errors.append(f"{os.path.basename(p)}: {e}")
+        if converted:
+            self._play_sound("ok")
+            msg = self.t("convert_dds_ok", "Converted {} image(s) to {} DDS in:\n{}").format(converted, fmt, out_dir)
+            if errors:
+                msg += "\n\n" + self.t("export_skipped", "Skipped ({}):").format(len(errors)) + "\n" + "\n".join(errors[:10])
+            QMessageBox.information(self, self.t("done"), msg)
+        else:
+            self._play_sound("error")
+            QMessageBox.warning(self, self.t("error"), "\n".join(errors[:10]))
+
+    def _show_fs_image_preview(self, path: str):
+        low = path.lower()
+        image = None
+        info_lines = [path]
+        try:
+            if low.endswith(".dds"):
+                data = Path(path).read_bytes()
+                inspection = ba2_core.inspect_dds(data, os.path.basename(path))
+                meta = inspection["meta"]
+                info_lines.append(
+                    f"DDS: {meta['width']}×{meta['height']}, {meta['mips']} mip, DXGI {meta['dxgi']}, {len(data):,} B"
+                )
+                if inspection["complete"] and meta["width"] * meta["height"] <= 16_000_000:
+                    image = self._dds_preview_image(data, inspection)
+            else:
+                image = QImage(path)
+                if image.isNull():
+                    image = None
+                else:
+                    info_lines.append(f"{image.width()}×{image.height()}, {Path(path).suffix.upper().lstrip('.')}, {os.path.getsize(path):,} B")
+        except Exception as e:
+            QMessageBox.critical(self, self.t("error"), str(e))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Preview — {os.path.basename(path)}")
+        dialog.setMinimumSize(760, 540)
+        dialog.resize(960, 680)
+        layout = QVBoxLayout(dialog)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        lbl = QLabel("Náhľad nie je dostupný." if image is None else "")
+        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if image is not None:
+            lbl.setPixmap(QPixmap.fromImage(image).scaled(
+                880, 480, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            ))
+        scroll.setWidget(lbl)
+        layout.addWidget(scroll, 1)
+
+        info_lbl = QLabel("\n".join(info_lines))
+        info_lbl.setWordWrap(True)
+        info_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(info_lbl)
+
+        row = QHBoxLayout()
+        fmt_combo = QComboBox()
+        fmt_combo.addItems(["BC7", "BC1", "BC3", "BC4", "BC5", "BC6H"])
+        btn_save_dds = QPushButton("Uložiť ako DDS…")
+        btn_save_png = QPushButton("Uložiť ako PNG…")
+        btn_save_dds.setEnabled(image is not None)
+        btn_save_png.setEnabled(image is not None)
+        res_lbl = QLabel("")
+
+        def save_as_dds():
+            if image is None:
+                return
+            out, _ = QFileDialog.getSaveFileName(dialog, "Uložiť DDS", str(Path(path).with_suffix(".dds")), "DDS (*.dds)")
+            if not out:
+                return
+            if not out.lower().endswith(".dds"):
+                out += ".dds"
+            try:
+                dds_bytes, dxgi = self._convert_dds_test(image, fmt_combo.currentText())
+                Path(out).write_bytes(dds_bytes)
+                res_lbl.setText(f"Uložené ({fmt_combo.currentText()} / DXGI {dxgi}): {out}")
+            except Exception as e:
+                QMessageBox.critical(dialog, self.t("error"), str(e))
+
+        def save_as_png():
+            if image is None:
+                return
+            out, _ = QFileDialog.getSaveFileName(dialog, "Uložiť PNG", str(Path(path).with_suffix(".png")), "PNG (*.png)")
+            if not out:
+                return
+            if not out.lower().endswith(".png"):
+                out += ".png"
+            if image.save(out, "PNG"):
+                res_lbl.setText(f"Uložené: {out}")
+            else:
+                QMessageBox.critical(dialog, self.t("error"), "Uloženie PNG zlyhalo.")
+
+        btn_save_dds.clicked.connect(save_as_dds)
+        btn_save_png.clicked.connect(save_as_png)
+        row.addWidget(fmt_combo)
+        row.addWidget(btn_save_dds)
+        row.addWidget(btn_save_png)
+        row.addWidget(res_lbl, 1)
+        layout.addLayout(row)
+
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(dialog.reject)
+        layout.addWidget(bb)
+        dialog.exec()
 
     def _export_dds_entries_to_png(self, dds_entries: list):
         if not self.current_archive or not dds_entries:
@@ -1996,27 +2267,112 @@ class MainWindow(QMainWindow):
 
         self._run_async(job)
 
-    def play_audio(self):
-        if not self.current_archive:
+    def _export_fs_wem_to_wav(self, wem_paths: list[str]):
+        if not wem_paths:
             return
-        items = self.archive_tree.selectedItems()
-        if not items:
-            QMessageBox.information(self, "Audio", "Select an audio file (.wem, .wav, .ogg) first.")
+        out_dir = QFileDialog.getExistingDirectory(self, self.t("dlg_extract", "Select Output Folder"), self.cfg.get("last_extract", os.path.dirname(wem_paths[0])))
+        if not out_dir:
             return
-        entry = items[0].data(0, Qt.ItemDataRole.UserRole)
-        if not ba2_audio.is_audio(entry.name):
-            QMessageBox.warning(self, self.t("warning"), f"Not an audio file:\n{entry.name}")
-            return
+        self.cfg["last_extract"] = out_dir
+        exported = 0
+        errors = []
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            for p in wem_paths:
+                try:
+                    raw = Path(p).read_bytes()
+                    wav_tmp = ba2_audio.decode_to_wav(raw, os.path.basename(p), tmp_dir)
+                    target = os.path.join(out_dir, Path(p).stem + ".wav")
+                    shutil.copyfile(wav_tmp, target)
+                    exported += 1
+                except Exception as e:
+                    errors.append(f"{os.path.basename(p)}: {e}")
+        if exported:
+            self._play_sound("ok")
+            msg = self.t("export_wem_ok", "Exported {} WEM audio file(s) as WAV to:\n{}").format(exported, out_dir)
+            if errors:
+                msg += "\n\n" + self.t("export_skipped", "Skipped ({}):").format(len(errors)) + "\n" + "\n".join(errors[:10])
+            QMessageBox.information(self, self.t("done"), msg)
+        else:
+            self._play_sound("error")
+            QMessageBox.warning(self, self.t("error"), self.t("export_wem_fail", "No WEM files could be exported:") + "\n" + "\n".join(errors[:10]))
 
+    def _play_fs_audio_paths(self, paths: list[str]):
+        files = [p for p in paths if os.path.isfile(p) and ba2_audio.is_audio(p)]
+        if not files:
+            return
+        if len(files) > 1:
+            queue = [("fs", p) for p in files]
+            start_idx = 0
+            auto_adv = True
+        else:
+            target = os.path.abspath(files[0])
+            parent = os.path.dirname(target)
+            siblings = sorted(
+                [os.path.join(parent, fn) for fn in os.listdir(parent) if os.path.isfile(os.path.join(parent, fn)) and ba2_audio.is_audio(fn)],
+                key=str.lower,
+            )
+            queue = [("fs", p) for p in siblings] if siblings else [("fs", target)]
+            start_idx = next((i for i, (_, p) in enumerate(queue) if os.path.abspath(p) == target), 0)
+            auto_adv = False
+        self._audio_queue = queue
+        self._audio_auto_advance = auto_adv
+        self._play_queue_index(start_idx)
+
+    def _build_audio_queue(self):
+        if not self.current_archive:
+            return [], 0
+        sel_audio = [
+            ("arc", it.data(0, Qt.ItemDataRole.UserRole))
+            for it in self.archive_tree.selectedItems()
+            if it.data(0, Qt.ItemDataRole.UserRole) and ba2_audio.is_audio(it.data(0, Qt.ItemDataRole.UserRole).name)
+        ]
+        if len(sel_audio) > 1:
+            return sel_audio, 0
+        all_audio = []
+        target_idx = 0
+        cur_item = self.archive_tree.currentItem()
+        cur_entry = cur_item.data(0, Qt.ItemDataRole.UserRole) if cur_item else None
+        for i in range(self.archive_tree.topLevelItemCount()):
+            it = self.archive_tree.topLevelItem(i)
+            if it.isHidden():
+                continue
+            ent = it.data(0, Qt.ItemDataRole.UserRole)
+            if ent and ba2_audio.is_audio(ent.name):
+                if cur_entry is not None and ent is cur_entry:
+                    target_idx = len(all_audio)
+                all_audio.append(("arc", ent))
+        return all_audio, target_idx
+
+    def _play_queue_index(self, idx: int):
+        queue = getattr(self, "_audio_queue", [])
+        if not queue or not (0 <= idx < len(queue)):
+            self.stop_audio()
+            return
+        kind, item = queue[idx]
+        if kind == "arc" and not self.current_archive:
+            self.stop_audio()
+            return
+        self._audio_queue_idx = idx
+        disp_name = os.path.basename(item) if kind == "fs" else item.name
         try:
-            self.status_label.setText(f"Decoding: {entry.name}…")
+            self.audio_player.stop()
+            self.status_label.setText(f"Decoding: {disp_name}…")
             QApplication.processEvents()
-            with open(self.current_archive.path, "rb") as f:
-                data = self.current_archive.read_entry(f, entry)
-            wav_path = ba2_audio.decode_to_wav(data, entry.name, self.audio_tmp_dir)
+            if kind == "fs":
+                data = Path(item).read_bytes()
+            else:
+                with open(self.current_archive.path, "rb") as f:
+                    data = self.current_archive.read_entry(f, item)
+            wav_path = ba2_audio.decode_to_wav(data, disp_name, self.audio_tmp_dir)
             self.audio_player.play(wav_path)
             self.act_stop_audio.setEnabled(True)
-            self.status_label.setText(f"Playing: {entry.name}")
+            self.btn_stop.setEnabled(True)
+            pos_tag = f"[{idx + 1}/{len(queue)}] " if len(queue) > 1 else ""
+            self.lbl_audio_now.setText(f"🔊 {pos_tag}{disp_name}")
+            self.btn_audio_prev.setEnabled(idx > 0)
+            self.btn_audio_next.setEnabled(idx + 1 < len(queue))
+            self.audio_bar.show()
+            self.status_label.setText(f"Playing: {pos_tag}{disp_name}")
             if not hasattr(self, "_audio_poll_timer"):
                 self._audio_poll_timer = QTimer(self)
                 self._audio_poll_timer.setInterval(300)
@@ -2026,17 +2382,60 @@ class MainWindow(QMainWindow):
             self.status_label.setText("Audio error")
             QMessageBox.critical(self, self.t("error"), str(e))
 
+    def play_audio(self):
+        if self.current_archive:
+            items = self.archive_tree.selectedItems()
+            if items:
+                entry = items[0].data(0, Qt.ItemDataRole.UserRole)
+                if entry and ba2_audio.is_audio(entry.name):
+                    queue, start_idx = self._build_audio_queue()
+                    if not queue:
+                        queue, start_idx = [("arc", entry)], 0
+                    self._audio_queue = queue
+                    self._audio_auto_advance = len([
+                        it for it in items
+                        if it.data(0, Qt.ItemDataRole.UserRole) and ba2_audio.is_audio(it.data(0, Qt.ItemDataRole.UserRole).name)
+                    ]) > 1
+                    self._play_queue_index(start_idx)
+                    return
+        fs_audio = [p for p in self._selected_fs_paths() if os.path.isfile(p) and ba2_audio.is_audio(p)]
+        if fs_audio:
+            self._play_fs_audio_paths(fs_audio)
+            return
+        QMessageBox.information(self, "Audio", "Select an audio file (.wem, .wav, .ogg) first.")
+
+    def prev_audio(self):
+        idx = getattr(self, "_audio_queue_idx", 0) - 1
+        if idx >= 0:
+            self._play_queue_index(idx)
+
+    def next_audio(self):
+        queue = getattr(self, "_audio_queue", [])
+        idx = getattr(self, "_audio_queue_idx", 0) + 1
+        if idx < len(queue):
+            self._play_queue_index(idx)
+
     def _poll_audio_state(self):
         if not self.audio_player.is_playing():
             self._audio_poll_timer.stop()
+            queue = getattr(self, "_audio_queue", [])
+            next_idx = getattr(self, "_audio_queue_idx", 0) + 1
+            if getattr(self, "_audio_auto_advance", False) and next_idx < len(queue):
+                self._play_queue_index(next_idx)
+                return
             self.act_stop_audio.setEnabled(False)
+            self.btn_stop.setEnabled(False)
+            self.audio_bar.hide()
             self.status_label.setText(self.t("ready"))
 
     def stop_audio(self):
         if hasattr(self, "_audio_poll_timer"):
             self._audio_poll_timer.stop()
+        self._audio_auto_advance = False
         self.audio_player.stop()
         self.act_stop_audio.setEnabled(False)
+        self.btn_stop.setEnabled(False)
+        self.audio_bar.hide()
         self.status_label.setText(self.t("ready"))
 
 

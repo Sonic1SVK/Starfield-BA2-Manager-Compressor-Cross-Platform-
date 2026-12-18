@@ -845,3 +845,47 @@ _EXPORT_MSGS_LANG = {
 for _lc, _mp in _EXPORT_MSGS_LANG.items():
     if _lc in TRANSLATIONS:
         TRANSLATIONS[_lc].update(_mp)
+
+
+_AUDIO_NAV_LANG = {
+    "en": {"audio_prev": "Previous track", "audio_next": "Next track"},
+    "sk": {"audio_prev": "Predošlá stopa", "audio_next": "Ďalšia stopa"},
+    "cs": {"audio_prev": "Předchozí stopa", "audio_next": "Další stopa"},
+    "pl": {"audio_prev": "Poprzedni utwór", "audio_next": "Następny utwór"},
+    "de": {"audio_prev": "Vorheriger Titel", "audio_next": "Nächster Titel"},
+    "fr": {"audio_prev": "Piste précédente", "audio_next": "Piste suivante"},
+    "es": {"audio_prev": "Pista anterior", "audio_next": "Pista siguiente"},
+    "pt": {"audio_prev": "Faixa anterior", "audio_next": "Próxima faixa"},
+    "it": {"audio_prev": "Traccia precedente", "audio_next": "Traccia successiva"},
+    "ru": {"audio_prev": "Предыдущий трек", "audio_next": "Следующий трек"},
+    "uk": {"audio_prev": "Попередній трек", "audio_next": "Наступний трек"},
+    "tr": {"audio_prev": "Önceki parça", "audio_next": "Sonraki parça"},
+    "zh": {"audio_prev": "上一首", "audio_next": "下一首"},
+    "ja": {"audio_prev": "前のトラック", "audio_next": "次のトラック"},
+    "ko": {"audio_prev": "이전 트랙", "audio_next": "다음 트랙"},
+}
+for _lc, _mp in _AUDIO_NAV_LANG.items():
+    if _lc in TRANSLATIONS:
+        TRANSLATIONS[_lc].update(_mp)
+
+
+_IMG_CONV_LANG = {
+    "en": {"convert_png_dds": "Convert PNG to DDS… ({})", "convert_dds_ok": "Converted {} image(s) to {} DDS in:\n{}"},
+    "sk": {"convert_png_dds": "Konvertovať PNG na DDS… ({})", "convert_dds_ok": "Skonvertovaných {} obrázkov do {} DDS v:\n{}"},
+    "cs": {"convert_png_dds": "Převést PNG na DDS… ({})", "convert_dds_ok": "Převedeno {} obrázků do {} DDS v:\n{}"},
+    "pl": {"convert_png_dds": "Konwertuj PNG na DDS… ({})", "convert_dds_ok": "Przekonwertowano {} obraz(ów) do {} DDS w:\n{}"},
+    "de": {"convert_png_dds": "PNG in DDS konvertieren… ({})", "convert_dds_ok": "{} Bild(er) in {} DDS konvertiert nach:\n{}"},
+    "fr": {"convert_png_dds": "Convertir PNG en DDS… ({})", "convert_dds_ok": "{} image(s) convertie(s) en DDS {} dans :\n{}"},
+    "es": {"convert_png_dds": "Convertir PNG a DDS… ({})", "convert_dds_ok": "Se convirtieron {} imagen(es) a DDS {} en:\n{}"},
+    "pt": {"convert_png_dds": "Converter PNG para DDS… ({})", "convert_dds_ok": "{} imagem(ns) convertida(s) para DDS {} em:\n{}"},
+    "it": {"convert_png_dds": "Converti PNG in DDS… ({})", "convert_dds_ok": "Convertite {} immagini in DDS {} in:\n{}"},
+    "ru": {"convert_png_dds": "Конвертировать PNG в DDS… ({})", "convert_dds_ok": "Конвертировано {} изобр. в {} DDS в:\n{}"},
+    "uk": {"convert_png_dds": "Конвертувати PNG у DDS… ({})", "convert_dds_ok": "Конвертовано {} зображень у {} DDS до:\n{}"},
+    "tr": {"convert_png_dds": "PNG'yi DDS'ye dönüştür… ({})", "convert_dds_ok": "{} görsel {} DDS formatına dönüştürüldü:\n{}"},
+    "zh": {"convert_png_dds": "将 PNG 转换为 DDS… ({})", "convert_dds_ok": "已将 {} 张图像转换为 {} DDS 至：\n{}"},
+    "ja": {"convert_png_dds": "PNG を DDS に変換… ({})", "convert_dds_ok": "{} 枚の画像を {} DDS に変換しました:\n{}"},
+    "ko": {"convert_png_dds": "PNG를 DDS로 변환… ({})", "convert_dds_ok": "{}개의 이미지를 {} DDS로 변환했습니다:\n{}"},
+}
+for _lc, _mp in _IMG_CONV_LANG.items():
+    if _lc in TRANSLATIONS:
+        TRANSLATIONS[_lc].update(_mp)

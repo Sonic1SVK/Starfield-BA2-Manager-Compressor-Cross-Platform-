@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.6.2] - 2026-12-18
+### Added & Improved
+- **Audio Player Bar & Playlist Navigation (`⏮` / `⏭` / `Esc`):** Dedicated bottom audio bar with track counter (`[1/N]`), previous/next track skipping, automatic multi-selection queue playback, `Esc` shortcut, and right-click *Play* / *Stop* actions.
+- **File Browser Audio & Texture Preview / Conversion:** Double-click or right-click `.wem` / `.wav` / `.ogg` files directly in the left file browser to play, browse folder siblings, or batch-export `.wem` to `.wav`; preview `.dds` and `.png`/`.jpg`/`.webp`/`.bmp` files inline or full-screen and batch-convert **DDS ↔ PNG** (`BC1`–`BC7`).
+- **Compact 2-Column Quick Access Grid:** Rearranged Quick Access into a clean 2-column button grid with one-click *Auto-Detect Games…* (`🎮`) so the file browser tree gets maximum vertical space.
+
 ## [v2.6.1] - 2026-12-18
 ### Added
 - **Batch Export WEM Audio as WAV (`Export WEM as WAV…`):** Right-click selected `.wem` audio entries in any `.ba2` or `.bsa` archive to decode via `vgmstream-cli` and export directly to `.wav` preserving folder structure (localized across all 15 languages).
