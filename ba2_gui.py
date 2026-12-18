@@ -10,8 +10,10 @@ import struct
 import sys
 import tempfile
 import urllib.request
+import re
+import threading
 from pathlib import Path
-APP_VERSION = "2.5.1"
+APP_VERSION = "2.6.0"
 GITHUB_REPO = "Sonic1SVK/Starfield-BA2-Manager-Compressor-Cross-Platform-"
 GITHUB_RELEASES_URL = "/".join(["https:/", "github.com", GITHUB_REPO, "releases"])
 GITHUB_API_LATEST = "/".join(["https:/", "api" + "." + "github.com", "repos", GITHUB_REPO, "releases", "latest"])
@@ -237,12 +239,18 @@ class MainWindow(QMainWindow):
         self.act_use_root.setChecked(bool(self.cfg.get("use_root", True)))
         self.act_show_quick = QAction(self, checkable=True, triggered=self._toggle_quick_access)
         self.act_show_quick.setChecked(bool(self.cfg.get("show_quick_access", True)))
+        self.act_sound_effects = QAction(self, checkable=True, triggered=self._save_config)
+        self.act_sound_effects.setChecked(bool(self.cfg.get("sound_effects", True)))
+        self.act_auto_update_check = QAction(self, checkable=True, triggered=self._save_config)
+        self.act_auto_update_check.setChecked(bool(self.cfg.get("auto_update_check", True)))
         self.act_manage_qa = QAction(self, triggered=self._manage_custom_quick_access)
         self.act_assoc_ba2 = QAction(self, triggered=self._associate_ba2_files)
         self.settings_menu.addAction(self.act_use_root)
         self.settings_menu.addAction(self.act_show_quick)
-        self.settings_menu.addAction(self.act_manage_qa)
+        self.settings_menu.addAction(self.act_sound_effects)
+        self.settings_menu.addAction(self.act_auto_update_check)
         self.settings_menu.addSeparator()
+        self.settings_menu.addAction(self.act_manage_qa)
         self.settings_menu.addAction(self.act_assoc_ba2)
 
         self.lang_menu = menubar.addMenu("&Language")
@@ -392,6 +400,10 @@ class MainWindow(QMainWindow):
         self.btn_qa_add.setStyleSheet("text-align: left; padding: 3px 8px; font-style: italic;")
         self.btn_qa_add.clicked.connect(self._add_custom_quick_folder)
         self.quick_lay.addWidget(self.btn_qa_add)
+        self.btn_qa_detect = QPushButton(self.t("qa_detect_btn", "Auto-Detect Games…"))
+        self.btn_qa_detect.setStyleSheet("text-align: left; padding: 3px 8px; font-style: italic;")
+        self.btn_qa_detect.clicked.connect(self._auto_detect_games_to_quick_access)
+        self.quick_lay.addWidget(self.btn_qa_detect)
         self._rebuild_custom_quick_buttons()
         self.quick_group.setVisible(bool(self.cfg.get("show_quick_access", True)))
         fs_layout.addWidget(self.quick_group)
@@ -406,6 +418,8 @@ class MainWindow(QMainWindow):
         self.archive_tree.setAlternatingRowColors(True)
         self.archive_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.archive_tree.itemDoubleClicked.connect(self._on_archive_double_clicked)
+        self.archive_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.archive_tree.customContextMenuRequested.connect(self._on_archive_context_menu)
         archive_layout.addWidget(self.archive_tree)
         splitter.addWidget(self.archive_group)
 
@@ -460,11 +474,14 @@ class MainWindow(QMainWindow):
         self.act_show_quick.setText(self.t("show_quick_access"))
         self.act_manage_qa.setText(self.t("manage_custom_qa"))
         self.act_assoc_ba2.setText(self.t("act_assoc_ba2"))
+        self.act_sound_effects.setText(self.t("sound_effects"))
+        self.act_auto_update_check.setText(self.t("auto_update_check"))
         self.act_compare_ba2.setText(self.t("act_compare_ba2"))
         self.help_menu.setTitle(self.t("menu_help"))
         self.act_update.setText(self.t("act_update"))
         self.act_about.setText(self.t("act_about"))
         self.btn_qa_add.setText(self.t("qa_add_btn"))
+        self.btn_qa_detect.setText(self.t("qa_detect_btn", "Auto-Detect Games…"))
         self.quick_group.setTitle(self.t("quick_access"))
         for k, btn in self._qa_buttons.items(): btn.setText(self.t(k))
         self.lang_menu.setTitle(self.t("language").rstrip(":"))
@@ -518,6 +535,8 @@ class MainWindow(QMainWindow):
         self.cfg["dx10_v3"] = (self.dx10_ver_combo.currentIndex() == 1)
         self.cfg["use_root"] = self.act_use_root.isChecked()
         self.cfg["show_quick_access"] = self.act_show_quick.isChecked()
+        self.cfg["sound_effects"] = self.act_sound_effects.isChecked()
+        self.cfg["auto_update_check"] = self.act_auto_update_check.isChecked()
         self.cfg["search_mode"] = self.search_mode_combo.currentText()
         self.cfg["also_zip"] = self.also_zip_cb.isChecked()
         save_config(self.cfg)
@@ -589,19 +608,193 @@ class MainWindow(QMainWindow):
                 self.fs_tree.scrollTo(idx, QAbstractItemView.ScrollHint.PositionAtCenter)
         QTimer.singleShot(0, _go)
 
+    @staticmethod
+    def _detect_installed_games() -> list[tuple[str, str]]:
+        found: list[tuple[str, str]] = []
+        seen: set[str] = set()
+
+        def _add_game(label: str, root_path: str):
+            if not root_path:
+                return
+            p = Path(root_path)
+            data_dir = p if p.name.lower() == "data" else (p / "Data")
+            if data_dir.is_dir():
+                norm = os.path.normcase(os.path.abspath(str(data_dir)))
+                if norm not in seen:
+                    seen.add(norm)
+                    found.append((label, str(data_dir)))
+
+        bethesda_reg = [
+            ("Starfield", "Starfield"),
+            ("Fallout 4", "Fallout4"),
+            ("Fallout 76", "Fallout76"),
+            ("Skyrim Special Edition", "Skyrim Special Edition"),
+            ("Skyrim", "Skyrim"),
+            ("Oblivion", "Oblivion"),
+            ("Fallout 3", "Fallout3"),
+            ("Fallout New Vegas", "FalloutNV"),
+        ]
+        steam_apps = [
+            ("Starfield", "1716740", "Starfield"),
+            ("Fallout 4", "377160", "Fallout 4"),
+            ("Fallout 76", "1151340", "Fallout 76"),
+            ("Skyrim Special Edition", "489830", "Skyrim Special Edition"),
+            ("Skyrim", "72850", "Skyrim"),
+            ("Oblivion", "22330", "Oblivion"),
+            ("Fallout 3", "22370", "Fallout 3"),
+            ("Fallout New Vegas", "22380", "Fallout New Vegas"),
+        ]
+
+        steam_roots: list[Path] = []
+        if sys.platform.startswith("win"):
+            try:
+                import winreg
+                for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+                    for view in (winreg.KEY_READ | winreg.KEY_WOW64_32KEY, winreg.KEY_READ | winreg.KEY_WOW64_64KEY):
+                        for label, sub in bethesda_reg:
+                            try:
+                                with winreg.OpenKey(hive, rf"SOFTWARE\Bethesda Softworks\{sub}", 0, view) as k:
+                                    val, _ = winreg.QueryValueEx(k, "Installed Path")
+                                    _add_game(label, str(val))
+                            except OSError:
+                                pass
+                        for label, appid, _folder in steam_apps:
+                            try:
+                                with winreg.OpenKey(hive, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App {appid}", 0, view) as k:
+                                    val, _ = winreg.QueryValueEx(k, "InstallLocation")
+                                    _add_game(label, str(val))
+                            except OSError:
+                                pass
+                try:
+                    import winreg
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+                        sp, _ = winreg.QueryValueEx(k, "SteamPath")
+                        if sp:
+                            steam_roots.append(Path(str(sp)))
+                except OSError:
+                    pass
+            except Exception:
+                pass
+            for drv in ("C:", "D:", "E:", "F:", "G:"):
+                steam_roots.append(Path(f"{drv}/Program Files (x86)/Steam"))
+                steam_roots.append(Path(f"{drv}/SteamLibrary"))
+                for label, _, folder in steam_apps:
+                    _add_game(label, f"{drv}/GOG Games/{folder}")
+        else:
+            steam_roots.extend([
+                Path.home() / ".local/share/Steam",
+                Path.home() / ".steam/steam",
+                Path.home() / ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+            ])
+
+        libs: list[Path] = []
+        for sr in steam_roots:
+            if sr.is_dir():
+                libs.append(sr)
+                vdf = sr / "steamapps" / "libraryfolders.vdf"
+                if vdf.is_file():
+                    try:
+                        txt = vdf.read_text("utf-8", "replace")
+                        for m in re.finditer(r'"path"\s+"([^"]+)"', txt):
+                            lp = Path(m.group(1).replace("\\", "/"))
+                            if lp.is_dir():
+                                libs.append(lp)
+                    except Exception:
+                        pass
+
+        for lib in libs:
+            for label, _, folder in steam_apps:
+                _add_game(label, str(lib / "steamapps" / "common" / folder))
+
+        return found
+
+    def _auto_detect_games_to_quick_access(self):
+        detected = self._detect_installed_games()
+        if not detected:
+            self._play_sound("error")
+            QMessageBox.information(
+                self,
+                self.t("qa_detect_btn", "Auto-Detect Games"),
+                self.t("qa_detect_none", "No installed Bethesda game Data folders were detected automatically."),
+            )
+            return
+        cur = list(self.cfg.get("custom_quick_folders", []))
+        existing = {os.path.normcase(os.path.abspath(p["path"] if isinstance(p, dict) else p)) for p in cur}
+        added_names = []
+        for label, data_dir in detected:
+            norm = os.path.normcase(os.path.abspath(data_dir))
+            if norm not in existing:
+                cur.append({"name": label, "path": data_dir})
+                existing.add(norm)
+                added_names.append(f"• {label}: {data_dir}")
+        self.cfg["custom_quick_folders"] = cur
+        self._save_config()
+        self._rebuild_custom_quick_buttons()
+        self._play_sound("ok")
+        if added_names:
+            QMessageBox.information(
+                self,
+                self.t("qa_detect_btn", "Auto-Detect Games"),
+                self.t("qa_detect_added", "Added game Data folders to Quick Access:\n\n") + "\n".join(added_names),
+            )
+        else:
+            QMessageBox.information(
+                self,
+                self.t("qa_detect_btn", "Auto-Detect Games"),
+                self.t("qa_detect_already", "All detected game Data folders are already in Quick Access."),
+            )
+
     def _show_about_dialog(self):
         body = self.t("about_body").format(ver=APP_VERSION)
         QMessageBox.about(self, self.t("act_about").rstrip("."), f"{body}<br><br><a href='{GITHUB_RELEASES_URL}'>{GITHUB_RELEASES_URL}</a>")
 
-    def _check_for_updates(self):
+    def _play_sound(self, kind="ok"):
+        # Skip sound effects if running in offscreen mode or disabled
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or not self.cfg.get("sound_effects", True):
+            return
+        
         try:
-            req = urllib.request.Request(GITHUB_API_LATEST, headers={"User-Agent": f"StarfieldBA2Studio/{APP_VERSION}"})
-            with urllib.request.urlopen(req, timeout=8) as resp: data = json.loads(resp.read().decode("utf-8", "replace"))
-            tag = str(data.get("tag_name", "")).lstrip("vV").strip(); url = data.get("html_url") or GITHUB_RELEASES_URL
-            if not tag or tag == APP_VERSION: QMessageBox.information(self, self.t("done"), self.t("upd_latest").format(ver=APP_VERSION)); return
-            if QMessageBox.question(self, self.t("act_update").rstrip("."), self.t("upd_avail").format(latest=tag, ver=APP_VERSION), QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
-                QDesktopServices.openUrl(QUrl(url))
-        except Exception as e: QMessageBox.warning(self, self.t("error"), self.t("upd_err").format(e))
+            import winsound  # Windows only
+            winsound.MessageBeep(winsound.MB_ICONHAND if kind == "error" else winsound.MB_ICONASTERISK)
+        except ImportError:
+            # Fallback for non-Windows systems
+            from PyQt6.QtWidgets import QApplication
+            QApplication.beep()
+
+    def _check_for_updates(self, silent=False):
+        def _check_in_thread():
+            try:
+                req = urllib.request.Request(GITHUB_API_LATEST, headers={"User-Agent": f"StarfieldBA2Studio/{APP_VERSION}"})
+                with urllib.request.urlopen(req, timeout=8) as resp: data = json.loads(resp.read().decode("utf-8", "replace"))
+                tag = str(data.get("tag_name", "")).lstrip("vV").strip(); url = data.get("html_url") or GITHUB_RELEASES_URL
+                
+                # Compare version tuples
+                current_ver_tuple = tuple(int(x) for x in re.findall(r"\d+", APP_VERSION))
+                latest_ver_tuple = tuple(int(x) for x in re.findall(r"\d+", tag))
+                
+                if not tag or current_ver_tuple >= latest_ver_tuple:
+                    # No update available
+                    if not silent and not (current_ver_tuple == latest_ver_tuple):
+                        QTimer.singleShot(0, lambda: QMessageBox.information(self, self.t("done"), self.t("upd_latest").format(ver=APP_VERSION)))
+                    return
+                
+                # Update is available
+                if silent:
+                    return  # Don't show dialog in silent mode
+                
+                def show_update_dialog():
+                    reply = QMessageBox.question(self, self.t("act_update").rstrip("."), self.t("upd_avail").format(latest=tag, ver=APP_VERSION), QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                    if reply == QMessageBox.StandardButton.Yes:
+                        QDesktopServices.openUrl(QUrl(url))
+                
+                QTimer.singleShot(0, show_update_dialog)
+            except Exception as e:
+                if not silent:
+                    QTimer.singleShot(0, lambda: QMessageBox.warning(self, self.t("error"), self.t("upd_err").format(e)))
+        
+        # Run in daemon thread
+        thread = threading.Thread(target=_check_in_thread, daemon=True)
+        thread.start()
 
     def _associate_ba2_files(self):
         try:
@@ -1002,6 +1195,69 @@ class MainWindow(QMainWindow):
         if os.path.isfile(path) and path.lower().endswith((".ba2", ".bsa")):
             self.open_archive_from_path(path)
 
+    def _on_archive_context_menu(self, pos):
+        if not self.current_archive:
+            return
+        entries = self._selected_entries()
+        if not entries:
+            return
+        menu = QMenu(self)
+        act_ext = menu.addAction(self.t("extract_selected", "Extract Selected…"))
+        act_zip = menu.addAction(self.t("zip_selected", "Save as ZIP…"))
+        dds_entries = [e for e in entries if e.dx10 or e.name.lower().endswith(".dds")]
+        act_png = None
+        if dds_entries:
+            menu.addSeparator()
+            act_png = menu.addAction(self.t("export_dds_png", f"Export DDS as PNG… ({len(dds_entries)})"))
+        chosen = menu.exec(self.archive_tree.viewport().mapToGlobal(pos))
+        if chosen == act_ext:
+            self.extract_selected()
+        elif chosen == act_zip:
+            self.zip_selected()
+        elif act_png and chosen == act_png:
+            self._export_dds_entries_to_png(dds_entries)
+
+    def _export_dds_entries_to_png(self, dds_entries: list):
+        if not self.current_archive or not dds_entries:
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, self.t("dlg_extract", "Select Output Folder"), self.cfg.get("last_extract", str(Path.home())))
+        if not out_dir:
+            return
+        self.cfg["last_extract"] = out_dir
+        exported = 0
+        errors = []
+        try:
+            with open(self.current_archive.path, "rb") as f:
+                for entry in dds_entries:
+                    try:
+                        raw = self.current_archive.read_entry(f, entry)
+                        insp = ba2_core.inspect_dds(raw, label=entry.name)
+                        img = self._dds_preview_image(raw, insp)
+                        if img.isNull():
+                            raise ValueError("Unsupported or empty DDS image")
+                        rel_png = str(Path(entry.name).with_suffix(".png"))
+                        target = ba2_core.BA2Archive._safe_join(out_dir, rel_png)
+                        os.makedirs(os.path.dirname(target), exist_ok=True)
+                        if not img.save(target, "PNG"):
+                            raise IOError(f"Failed to write {target}")
+                        exported += 1
+                    except Exception as e:
+                        errors.append(f"{entry.name}: {e}")
+        except Exception as e:
+            self._play_sound("error")
+            QMessageBox.critical(self, self.t("error"), str(e))
+            return
+
+        if exported:
+            self._play_sound("ok")
+            msg = f"Exported {exported} DDS texture(s) as PNG to:\n{out_dir}"
+            if errors:
+                msg += f"\n\nSkipped ({len(errors)}):\n" + "\n".join(errors[:10])
+            QMessageBox.information(self, self.t("done"), msg)
+        else:
+            self._play_sound("error")
+            QMessageBox.warning(self, self.t("error"), "No DDS textures could be exported:\n" + "\n".join(errors[:10]))
+
     def _on_archive_double_clicked(self, item: QTreeWidgetItem, column: int):
         entry = item.data(0, Qt.ItemDataRole.UserRole)
         if entry and ba2_audio.is_audio(entry.name):
@@ -1401,8 +1657,10 @@ class MainWindow(QMainWindow):
             self.open_archive_from_path(reload_path)
         self.status_label.setText(message)
         if success:
+            self._play_sound("ok")
             QMessageBox.information(self, self.t("done"), message)
         else:
+            self._play_sound("error")
             QMessageBox.critical(self, self.t("error"), message)
 
     def _selected_entries(self):
@@ -1744,6 +2002,11 @@ def main():
     window.show()
     if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):
         window.open_archive_from_path(sys.argv[1])
+    
+    # Schedule auto-update check
+    if window.cfg.get("auto_update_check", True):
+        QTimer.singleShot(1500, lambda: window._check_for_updates(silent=True))
+    
     sys.exit(app.exec())
 
 

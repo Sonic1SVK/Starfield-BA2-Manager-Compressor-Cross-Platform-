@@ -910,7 +910,7 @@ def zip_entries(archive: "BA2Archive", entries, out_zip: str, progress: Progress
 
 # ---------------------------------------------------------------- hľadanie a porovnanie
 def make_matcher(query: str, mode: str = "Text"):
-    """Vráti funkciu name -> bool. mode: 'Text' (podreťazec), 'Wildcard' (* ? [..]) alebo 'Regex'.
+    """Vráti funkciu name -> bool. mode: 'Text' (podreťazec + AND/OR/wildcardy), 'Wildcard' alebo 'Regex'.
     Veľkosť písmen sa ignoruje. Neplatný regex vyvolá re.error."""
     q = query.strip()
     if not q:
@@ -919,12 +919,27 @@ def make_matcher(query: str, mode: str = "Text"):
         rx = re.compile(q, re.IGNORECASE)
         return lambda name: rx.search(name) is not None
     ql = q.lower()
-    if mode == "Wildcard" and any(ch in ql for ch in "*?["):
+    if mode == "Wildcard" and any(ch in ql for ch in "*?[") and "|" not in ql and " " not in ql:
         def match(name):
             n = name.lower()
             return fnmatch.fnmatchcase(n, ql) or fnmatch.fnmatchcase(n.rsplit("/", 1)[-1], ql)
         return match
-    return lambda name: ql in name.lower()
+
+    or_groups = [[tok for tok in part.strip().split() if tok] for part in ql.split("|") if part.strip()]
+    if not or_groups:
+        return lambda name: True
+
+    def _tok_matches(tok: str, n: str, base: str) -> bool:
+        if any(ch in tok for ch in "*?["):
+            return fnmatch.fnmatchcase(n, tok) or fnmatch.fnmatchcase(base, tok)
+        return tok in n
+
+    def smart_match(name: str) -> bool:
+        n = name.lower()
+        base = n.rsplit("/", 1)[-1]
+        return any(all(_tok_matches(tok, n, base) for tok in grp) for grp in or_groups)
+
+    return smart_match
 
 
 def compare_archives(a: "BA2Archive", b: "BA2Archive", progress: Progress = None) -> dict:

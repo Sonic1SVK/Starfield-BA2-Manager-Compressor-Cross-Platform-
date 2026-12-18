@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.6.0] - 2026-12-18
+### Added
+- **Auto-Detect Installed Games (`Auto-Detect Games…`):** Automatically scans Windows Registry (`HKLM`/`HKCU`) and Steam/GOG `libraryfolders.vdf` on Windows and Linux for installed Bethesda game `Data` directories (*Starfield*, *Fallout 4/76*, *Skyrim LE/SE/AE*, *Oblivion*, *Fallout 3/NV*) and adds them to Quick Access.
+- **Smart Multi-Term & Wildcard Search Filter:** Archive entry filter now supports `|` OR groups, space-separated AND tokens, and `*` / `?` wildcards.
+- **Batch Export DDS Textures as PNG:** Right-click selected `.dds` entries in any `.ba2` or `.bsa` archive to decode and export mip-0 images directly to `.png` preserving folder structure.
+- **Silent Startup Update Check & Sound Notifications:** Automatically checks GitHub Releases in the background on startup and plays native OS completion/error sounds (toggleable in *Settings*).
+- **Startup Preflight Check & Packaging Fixes:** Displays a native OS error dialog and writes `startup_error.log` if required runtime modules are missing, derives `.deb` package version dynamically from `APP_VERSION`, and restores `build_flatpak.sh`.
+
 ## [v2.5.1] - 2026-12-17
 ### Fixed
 - **`.bsa` Extraction & Archive API Alignment:** Aligned `BSAArchive.extract(entries, out_dir, progress=None)` signature with `BA2Archive.extract` and added `BSAArchive.read_entry(f, entry)` so DDS preview, audio playback, and ZIP export work properly on `.bsa` archives.
