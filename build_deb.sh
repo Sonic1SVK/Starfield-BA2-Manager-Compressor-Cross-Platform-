@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-VERSION=$(python3 -c 'import re; print(re.search(r"APP_VERSION\\s*=\\s*\"([^"]+)\"", open("ba2_gui.py", encoding="utf-8").read()).group(1))')
+VERSION=$(grep -m1 "APP_VERSION" ba2_gui.py | cut -d" -f2)
 PKG_NAME="starfield-ba2-manager"
 ARCH="amd64"
 BUILD_DIR="build/deb_${PKG_NAME}_${VERSION}_${ARCH}"
